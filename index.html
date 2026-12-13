@@ -216,6 +216,7 @@ dialog::backdrop{background:rgba(5,4,15,.65);backdrop-filter:blur(3px)}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;z-index:50;max-width:calc(100vw - 32px);font-weight:600}
 footer{color:var(--muted);font-size:12px;padding-block:0 28px;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:no-preference){.poster{transition:transform .15s,box-shadow .15s}}
+#who{font-size:12px;color:var(--muted);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:700px){#who{display:none}}
 </style>
 
 <header class="top"><div class="wrap bar">
@@ -226,6 +227,8 @@ footer{color:var(--muted);font-size:12px;padding-block:0 28px;border-top:1px sol
     <button class="btn primary sm" data-act="add" type="button">Add title</button>
     <button class="btn sm" data-act="settings" type="button">Settings</button>
     <button class="btn sm ghost" data-act="theme" type="button" id="themeBtn">Theme</button>
+    <span id="who"></span>
+    <button class="btn sm ghost" data-act="signout" type="button" id="signoutBtn" hidden>Sign out</button>
   </div>
 </div></header>
 <main class="wrap">
@@ -394,9 +397,16 @@ function showLogin(msg){
     o.innerHTML='<form id="sbForm" style="width:100%;max-width:360px;display:grid;gap:12px"><h2 style="margin:0">Watchlog</h2><p class="help" id="sbMsg"></p>'+
       '<label class="fld"><span>Email</span><input id="sb-email" type="email" required autocomplete="email"></label>'+
       '<label class="fld"><span>Password (6+ characters)</span><input id="sb-pass" type="password" required minlength="6" autocomplete="current-password"></label>'+
-      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Sign in</button><button class="btn" type="button" id="sbUp">Create account</button></div></form>';
+      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Sign in</button><button class="btn" type="button" id="sbUp">Create account</button><button class="btn ghost" type="button" id="sbForgot">Forgot password?</button></div></form>';
     document.body.appendChild(o);
     $('#sbForm').addEventListener('submit',function(e){e.preventDefault();sbAuth(false)});
+    $('#sbForgot').addEventListener('click',async function(){
+      var em=$('#sb-email').value.trim();
+      if(!em){$('#sbMsg').textContent='Type your email above first, then press Forgot password.';return}
+      try{var r=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});if(r.error)throw r.error;
+        $('#sbMsg').textContent='If this email has an account, a reset link is on its way. Check spam too.'}
+      catch(e){$('#sbMsg').textContent=(e&&e.message)||'Could not send the email.'}
+    });
     $('#sbUp').addEventListener('click',function(){var f=$('#sbForm');if(f.reportValidity())sbAuth(true)});
   }
   o.hidden=false;$('#sbMsg').textContent=msg||'Sign in to keep your list on every device.';
@@ -417,13 +427,30 @@ async function openSb(user){
     var r=await sb.from('items').select('data').eq('user_id',user.id).limit(5000);
     if(r.error)throw r.error;
     S.items=new Map(r.data.map(function(x){return [x.data.id,x.data]}));
-    S.col=sbCol(user.id);S.localCopy=Array.isArray(local)?local.filter(function(x){return x&&x.id&&x.title}):[];
-    S.sync='db';setSync();var o=$('#sbLogin');if(o)o.hidden=true;refreshAll();
+    S.col=sbCol(user.id);S.uid=user.id;S.email=user.email||'';S.localCopy=Array.isArray(local)?local.filter(function(x){return x&&x.id&&x.title}):[];
+    S.sync='db';setSync();var o=$('#sbLogin');if(o)o.hidden=true;var wh=$('#who');if(wh)wh.textContent=S.email;var so=$('#signoutBtn');if(so){so.hidden=false;so.title=user.email||''}refreshAll();
   }catch(e){showLogin('Could not load your list: '+((e&&e.message)||'error'))}
+}
+function showNewPw(){
+  var o=$('#sbNew');
+  if(!o){o=document.createElement('div');o.id='sbNew';
+    o.style.cssText='position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:16px;overflow:auto';
+    o.innerHTML='<form id="sbNewF" style="width:100%;max-width:360px;display:grid;gap:12px"><h2 style="margin:0">Set a new password</h2><p class="help" id="sbNewMsg"></p>'+
+      '<label class="fld"><span>New password (6+ characters)</span><input id="sb-new" type="password" required minlength="6" autocomplete="new-password"></label>'+
+      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Save password</button></div></form>';
+    document.body.appendChild(o);
+    $('#sbNewF').addEventListener('submit',async function(e){
+      e.preventDefault();
+      var r=await sb.auth.updateUser({password:$('#sb-new').value});
+      if(r.error){$('#sbNewMsg').textContent=r.error.message}else{o.hidden=true;toast('Password updated')}
+    });
+  }
+  o.hidden=false;
 }
 async function initSb(){
   if(!SB_URL||!SB_KEY||!window.supabase||IN_CLAUDE)return;
   sb=window.supabase.createClient(SB_URL,SB_KEY);
+  sb.auth.onAuthStateChange(function(ev){if(ev==='PASSWORD_RECOVERY')showNewPw()});
   var r=await sb.auth.getSession();
   if(r.data&&r.data.session)openSb(r.data.session.user);else showLogin();
 }
@@ -905,8 +932,8 @@ function settings(){
   openDlg('<div class="dh"><h2>Settings</h2><button type="button" class="btn ghost sm" data-act="close">Close</button></div><div class="db">'+
     '<div class="sec" style="border:0;padding:0"><h3>Online search</h3><p class="help">Movies and series come from TMDB, which needs a free API key from themoviedb.org (Settings, then API). Paste either the short "API Key" or the long "API Read Access Token". Anime search uses Jikan and needs no key. Posters come from TMDB, with Wikipedia as a backup. All of this works when you open Watchlog as a standalone file in your browser. The key stays in this browser.</p>'+
     '<label class="fld"><span>TMDB API key (v3)</span><input id="s-key" type="password" autocomplete="off" value="'+esc(cfg.tmdbKey||'')+'"></label><div class="row-btns" style="justify-content:flex-start"><button class="btn sm" type="button" data-act="savekey">Save key</button><button class="btn sm" type="button" data-act="testconn">Test connection</button></div><p class="testout" id="tmdb-test" aria-live="polite"></p></div>'+
-    '<div class="sec"><h3>Your data</h3><p class="help">'+(S.sync==='db'?'Your titles are stored in your own database for this page and follow you across devices.':'Your titles are stored in this browser. Export a backup now and then.')+'</p>'+
-    '<div class="row-btns" style="justify-content:flex-start">'+(sb?'<button class="btn sm" type="button" data-act="signout">Sign out</button>':'')+'<button class="btn sm" type="button" data-act="exp-json">Export JSON</button><button class="btn sm" type="button" data-act="exp-csv">Export CSV</button><button class="btn sm" type="button" data-act="imp">Import JSON</button>'+(samples?'<button class="btn sm" type="button" data-act="rmsamples">Remove sample titles</button>':'')+'</div></div></div>');
+    '<div class="sec"><h3>Your data</h3><p class="help">'+(S.sync==='db'?'Signed in as '+esc(S.email||'')+'. Your titles are stored in your own database and follow you across devices.':'Your titles are stored in this browser. Export a backup now and then.')+'</p>'+
+    '<div class="row-btns" style="justify-content:flex-start">'+(sb?'<button class="btn sm" type="button" data-act="signout">Sign out</button>':'')+'<button class="btn sm" type="button" data-act="delall" style="color:#C0392B">Delete all titles</button>'+(sb?'<button class="btn sm" type="button" data-act="delacct" style="color:#C0392B">Delete account</button>':'')+'<button class="btn sm" type="button" data-act="exp-json">Export JSON</button><button class="btn sm" type="button" data-act="exp-csv">Export CSV</button><button class="btn sm" type="button" data-act="imp">Import JSON</button>'+(samples?'<button class="btn sm" type="button" data-act="rmsamples">Remove sample titles</button>':'')+'</div></div></div>');
 }
 async function testConn(){
   var out=$('#tmdb-test');
@@ -981,6 +1008,21 @@ document.addEventListener('click',function(e){
   if(a==='savekey'){cfg.tmdbKey=$('#s-key').value.replace(/["'\s]/g,'');saveCfg();tmdbGenres=null;posterOff=false;tmdbDown=false;posterNote='';fails=0;pqSet={};toast('Key saved in this browser');renderResults();return}
   if(a==='testconn')return testConn();
   if(a==='exp-json'){saveFile('watchlog-backup.json',JSON.stringify(all(),null,2));return}
+  if(a==='delall'){
+    if(!confirm('Delete ALL your titles? This cannot be undone.'))return;
+    if(sb&&S.uid){sb.from('items').delete().eq('user_id',S.uid).then(function(r){
+      if(r.error){toast('Could not delete your titles');return}
+      S.items=new Map();S.localCopy=[];closeDlg();refreshAll();toast('All titles deleted')})}
+    else{S.items=new Map();lsSave();closeDlg();refreshAll();toast('All titles deleted')}
+    return}
+  if(a==='delacct'){
+    if(!sb)return;
+    if(prompt('This permanently deletes your account and all your titles. Type DELETE to confirm.')!=='DELETE')return;
+    sb.rpc('delete_my_account').then(function(r){
+      if(r.error){toast('Could not delete the account: '+r.error.message);return}
+      try{localStorage.removeItem('watchlog.items.v1')}catch(x){}
+      sb.auth.signOut().finally(function(){location.reload()})});
+    return}
   if(a==='signout'){sb.auth.signOut().then(function(){location.reload()});return}
   if(a==='exp-csv'){saveFile('watchlog.csv',csv());return}
   if(a==='imp'){$('#import-file').click();return}
