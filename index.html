@@ -1,0 +1,1035 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><title>Watchlog</title>
+<meta name="claude:search" content="A personal tracker for movies, web series and anime. Log what you have watched with rating, genre, director and progress, keep a watchlist, pick something at random, and see stats. Search a built-in catalog, or TMDB and Jikan when opened as a standalone file. Dark and light themes.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky bar with pill tabs; the Library opens with a hero (tonight's pick, continue watching) above a poster grid.
+   Palette: deep indigo ground, electric violet to magenta accent, amber highlight. Every genre and every type has its own hue.
+   Type: Bricolage Grotesque for display, Inter for text. */
+:root{
+  --bg:#F6F3FF; --glow1:rgba(124,92,255,.18); --glow2:rgba(224,48,122,.12);
+  --surface:#FFFFFF; --surface2:#ECE8FB; --ink:#1B1740; --muted:#5F5A8C; --line:#DDD8F5;
+  --accent:#6B46F0; --accent2:#C8266F; --at:#5B35E0; --accent-ink:#FFFFFF; --accent-soft:#E9E3FF; --hi:#B86A00;
+  --t-movie:#B86A00; --t-series:#1F6FD1; --t-anime:#C71F6B;
+  --planned:#4B5FA8; --watching:#0E8F82; --completed:#1E8A4C; --onhold:#A66300; --dropped:#C0392B;
+  --gl:32%;
+  --f-display:'Bricolage Grotesque','Space Grotesk',system-ui,sans-serif;
+  --f-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B0A17; --glow1:rgba(124,92,255,.30); --glow2:rgba(255,92,154,.16);
+    --surface:#15132A; --surface2:#201D40; --ink:#F3F1FF; --muted:#A9A5CF; --line:#2D2A52;
+    --accent:#7A58FF; --accent2:#D12A83; --at:#A996FF; --accent-ink:#FFFFFF; --accent-soft:#251F52; --hi:#FFB547;
+    --t-movie:#FFB02E; --t-series:#5AB0FF; --t-anime:#FF6FAE;
+    --planned:#8FA8FF; --watching:#2DD4BF; --completed:#4ADE80; --onhold:#FBBF24; --dropped:#FF7B72;
+    --gl:74%; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B0A17; --glow1:rgba(124,92,255,.30); --glow2:rgba(255,92,154,.16);
+  --surface:#15132A; --surface2:#201D40; --ink:#F3F1FF; --muted:#A9A5CF; --line:#2D2A52;
+  --accent:#7A58FF; --accent2:#D12A83; --at:#A996FF; --accent-ink:#FFFFFF; --accent-soft:#251F52; --hi:#FFB547;
+  --t-movie:#FFB02E; --t-series:#5AB0FF; --t-anime:#FF6FAE;
+  --planned:#8FA8FF; --watching:#2DD4BF; --completed:#4ADE80; --onhold:#FBBF24; --dropped:#FF7B72;
+  --gl:74%; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:14px/1.5 var(--f-body);min-height:100vh;
+  background:radial-gradient(900px 480px at 85% -8%,var(--glow1),transparent 70%),radial-gradient(700px 420px at -5% 8%,var(--glow2),transparent 70%),var(--bg)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--at)}
+:focus-visible{outline:2px solid var(--at);outline-offset:2px}
+.wrap{max-width:1160px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:16px;min-height:60px;flex-wrap:wrap;padding-block:8px}
+.logo{font:700 24px/1 var(--f-display);letter-spacing:-.02em;text-decoration:none;background:linear-gradient(90deg,var(--at),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tabs{display:flex;gap:4px;overflow-x:auto;min-width:0;flex:1 1 auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{background:none;border:0;border-radius:99px;padding:7px 14px;color:var(--muted);cursor:pointer;font-weight:600;white-space:nowrap}
+.tab:hover{color:var(--ink);background:var(--surface2)}
+.tab[aria-current="page"]{color:#fff;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.tab small{margin-left:5px;font-weight:600;opacity:.85}
+.acts{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+#sync{font-size:12px;color:var(--muted)}
+
+/* buttons and inputs */
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:99px;cursor:pointer;font-weight:600;line-height:1.2}
+.btn:hover{border-color:var(--at)}
+.btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));border-color:transparent;color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:5px 11px;font-size:13px}
+.btn.danger{color:var(--dropped);border-color:color-mix(in srgb,var(--dropped) 45%,var(--line))}
+input[type=text],input[type=search],input[type=number],input[type=date],input[type=password],input:not([type]),select,textarea{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-width:0;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--at)}
+textarea{resize:vertical;min-height:84px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--surface);padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:5px 12px;cursor:pointer;color:var(--muted);font-weight:600;border-radius:99px}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--at)}
+
+/* page */
+main{padding-block:22px 56px}
+.tb{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.tb .grow{flex:1 1 220px;min-width:0}
+.tb select{width:auto;max-width:100%}
+.count{color:var(--muted);margin-bottom:14px;font-size:13px}
+.note{background:var(--accent-soft);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.note p{min-width:0;flex:1 1 260px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:40px 20px;text-align:center;display:grid;gap:12px;justify-items:center;background:var(--surface)}
+.empty h2{font:700 22px/1.2 var(--f-display)}
+.empty p{color:var(--muted);max-width:46ch}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;border:1px solid var(--line);border-radius:18px;padding:24px;margin-bottom:22px;overflow:hidden;
+  background:radial-gradient(520px 260px at 0% 0%,var(--glow1),transparent 70%),radial-gradient(420px 260px at 100% 100%,var(--glow2),transparent 70%),var(--surface)}
+@media (max-width:760px){.hero{grid-template-columns:minmax(0,1fr);padding:18px}}
+.hero-l{display:grid;gap:10px;align-content:center;min-width:0}
+.kick{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--at)}
+.hero h1{font:700 clamp(30px,5vw,46px)/1.02 var(--f-display);letter-spacing:-.025em;text-wrap:balance}
+.hero-s{color:var(--muted);max-width:48ch}
+.hero-r{display:grid;gap:8px;align-content:center;min-width:0}
+.cont{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 80%,transparent);border-radius:12px;padding:8px;cursor:pointer;min-width:0;width:100%}
+.cont:hover{border-color:var(--at)}
+.cont .poster{width:42px;flex:none;border-radius:6px}
+.cont .poster .pt,.cont .poster .pr,.cont .poster .pn{display:none}
+.cont .poster .pi{display:block;font-size:14px}
+.cont b{display:block;font:600 14px/1.25 var(--f-display);overflow-wrap:anywhere}
+.cont small{color:var(--muted);font-size:12px}
+.cont .bar2{height:4px;border-radius:2px;background:var(--surface2);margin-top:6px;overflow:hidden}
+.cont .bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.cont>div{min-width:0;flex:1}
+
+/* poster cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:26px 18px}
+.card{display:flex;flex-direction:column;gap:11px;min-width:0;cursor:pointer;border-radius:12px}
+.poster{position:relative;display:grid;place-items:center;aspect-ratio:2/3;max-width:100%;border-radius:12px;overflow:hidden;color:#fff;isolation:isolate;
+  background:linear-gradient(160deg,hsl(var(--h) 72% 46%),hsl(calc(var(--h) + 38) 68% 22%));box-shadow:0 6px 18px -10px hsl(var(--h) 80% 30% / .7)}
+.poster::before{content:"";position:absolute;inset:0;z-index:0;background:radial-gradient(120% 70% at 15% 0%,rgba(255,255,255,.30),transparent 60%),radial-gradient(60% 40% at 100% 100%,rgba(255,255,255,.12),transparent 70%)}
+.poster::after{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(transparent 42%,rgba(0,0,0,.6))}
+.poster .pt{position:absolute;left:8px;top:8px;z-index:3;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(10,8,25,.62);backdrop-filter:blur(4px);display:flex;align-items:center;gap:5px}
+.poster .pt::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--tc,#fff)}
+.poster[data-type=movie]{--tc:#FFB02E}.poster[data-type=series]{--tc:#5AB0FF}.poster[data-type=anime]{--tc:#FF6FAE}
+.poster .pr{position:absolute;right:8px;top:8px;z-index:3;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(10,8,25,.62);color:#FFD27A;font-variant-numeric:tabular-nums}
+.poster .pn{position:absolute;left:11px;right:11px;bottom:12px;z-index:0;font:700 17px/1.12 var(--f-display);letter-spacing:-.01em;text-shadow:0 1px 8px rgba(0,0,0,.45);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.poster .pi{display:none;font:700 18px/1 var(--f-display);z-index:0}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.poster .pb{position:absolute;left:0;right:0;bottom:0;height:5px;z-index:3;background:rgba(255,255,255,.28)}
+.poster .pb i{display:block;height:100%;background:linear-gradient(90deg,#FFB547,#FF5C9A)}
+.card:hover .poster,.card:focus-visible .poster{transform:translateY(-4px);box-shadow:0 16px 30px -12px hsl(var(--h) 85% 45% / .75)}
+.meta{display:grid;gap:4px;min-width:0}
+.meta h3{font:600 15px/1.25 var(--f-display);letter-spacing:-.005em;overflow-wrap:anywhere}
+.fav{color:var(--accent2);margin-left:5px;font-size:12px}
+.sub{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+.chip{font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;background:hsl(var(--gh) 80% 55% / .17);color:hsl(var(--gh) 80% var(--gl))}
+.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:3px}
+.rate{font-weight:700;color:var(--hi);font-variant-numeric:tabular-nums}
+.rate small{color:var(--muted);font-weight:400}
+.prog{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pill{--c:var(--muted);display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);white-space:nowrap}
+.s-planned{--c:var(--planned)}.s-watching{--c:var(--watching)}.s-completed{--c:var(--completed)}.s-onhold{--c:var(--onhold)}.s-dropped{--c:var(--dropped)}
+.cards.list{grid-template-columns:1fr;gap:0}
+.cards.list .card{flex-direction:row;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);border-radius:0}
+.cards.list .poster{width:48px;flex:none;border-radius:8px;box-shadow:none}
+.cards.list .poster .pt,.cards.list .poster .pr,.cards.list .poster .pn{display:none}
+.cards.list .poster .pi{display:block}
+.cards.list .meta{flex:1}
+.cards.list .card:hover .poster{transform:none;box-shadow:none}
+.side{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cards.list .side{margin:0;flex:none;justify-content:flex-end}
+@media (max-width:560px){.cards.list .card{flex-wrap:wrap}.cards.list .side{width:100%;justify-content:flex-start;padding-left:62px}}
+
+/* pick panel */
+.pick{display:flex;gap:20px;align-items:flex-start;border:1px solid var(--line);background:radial-gradient(420px 220px at 100% 0%,var(--glow2),transparent 70%),var(--surface);border-radius:18px;padding:18px;margin-bottom:22px;flex-wrap:wrap}
+.pick .poster{width:130px;flex:none}
+.pick .meta{flex:1 1 220px;gap:8px}
+.pick h2{font:700 28px/1.1 var(--f-display);letter-spacing:-.02em}
+.pick .lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--at);font-weight:700}
+
+/* stats */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:28px}
+.fact{padding:16px 18px;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);position:relative;overflow:hidden}
+.fact::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.fact:nth-child(2)::before{background:linear-gradient(90deg,var(--completed),var(--watching))}
+.fact:nth-child(3)::before{background:linear-gradient(90deg,var(--t-series),var(--accent))}
+.fact:nth-child(4)::before{background:linear-gradient(90deg,var(--hi),var(--accent2))}
+.fact:nth-child(5)::before{background:linear-gradient(90deg,var(--planned),var(--t-anime))}
+.fact b{display:block;font:700 32px/1.1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.fact span{color:var(--muted);font-size:12.5px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px}
+.chart{min-width:0;border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--surface)}
+.chart h2{font:700 17px/1.2 var(--f-display);margin-bottom:4px}
+.chart>p{color:var(--muted);font-size:12.5px;margin-bottom:14px}
+.hrow{display:grid;grid-template-columns:minmax(70px,130px) 1fr 28px;gap:10px;align-items:center;margin-bottom:8px}
+.hrow .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.hrow .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.track{height:9px;background:var(--surface2);border-radius:0 5px 5px 0}
+.fill{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:0 5px 5px 0;min-width:2px}
+.cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;height:168px}
+.col{display:grid;grid-template-rows:1fr auto;min-width:0;text-align:center}
+.cw{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:0}
+.cv{font-size:11.5px;color:var(--muted);height:18px;font-variant-numeric:tabular-nums}
+.cb{width:100%;max-width:22px;background:linear-gradient(0deg,var(--accent),var(--accent2));border-radius:5px 5px 0 0;height:calc((100% - 18px)*var(--r));min-height:2px}
+.cl{font-size:11.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:4px}
+.dt{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.dt summary{cursor:pointer}
+.dt table{border-collapse:collapse;margin-top:6px;width:100%}
+.dt th,.dt td{text-align:left;padding:3px 10px 3px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.toplist{display:grid;gap:6px;list-style:none;padding:0;margin:0}
+.toplist li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.toplist span:last-child{color:var(--hi);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* dialog */
+dialog{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:16px;padding:0;width:min(660px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgba(5,4,15,.65);backdrop-filter:blur(3px)}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.dh h2{font:700 20px/1.2 var(--f-display)}
+.db{padding:16px 18px;display:grid;gap:14px}
+.df{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--surface)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.span2{grid-column:1/-1}
+@media (max-width:520px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.fld{display:grid;gap:4px;min-width:0;align-content:start}
+.fld>span{font-size:12px;color:var(--muted);font-weight:600}
+.chk{display:flex;align-items:center;gap:8px}
+.gchips{display:flex;gap:6px;flex-wrap:wrap}
+.gchips button{border:1px solid var(--line);background:none;border-radius:99px;padding:2px 10px;font-size:12px;cursor:pointer;color:var(--muted)}
+.gchips button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);border-color:var(--at)}
+.help{color:var(--muted);font-size:12.5px}
+.sec{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.sec h3{font:700 15px/1.2 var(--f-display)}
+.testout{font-size:12.5px;line-height:1.6;color:var(--muted)}
+
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;z-index:50;max-width:calc(100vw - 32px);font-weight:600}
+footer{color:var(--muted);font-size:12px;padding-block:0 28px;border-top:1px solid var(--line);padding-top:14px}
+@media (prefers-reduced-motion:no-preference){.poster{transition:transform .15s,box-shadow .15s}}
+</style>
+
+<header class="top"><div class="wrap bar">
+  <a class="logo" href="#library">Watchlog<i>.</i></a>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <div class="acts">
+    <span id="sync" aria-live="polite"></span>
+    <button class="btn primary sm" data-act="add" type="button">Add title</button>
+    <button class="btn sm" data-act="settings" type="button">Settings</button>
+    <button class="btn sm ghost" data-act="theme" type="button" id="themeBtn">Theme</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="banner"></div>
+  <div id="hero"></div>
+  <div id="toolbar"></div>
+  <div id="results"></div>
+</main>
+<footer class="wrap" id="foot">Movie and series data from TMDB, anime data from Jikan (MyAnimeList). This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var pad=function(n){return String(n).padStart(2,'0')};
+var todayStr=function(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+var uid=function(){return 't'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
+var lsGet=function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+var lsSet=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+var TYPES={movie:'Movie',series:'Series',anime:'Anime'};
+var STATUS={planned:'Plan to watch',watching:'Watching',completed:'Completed',onhold:'On hold',dropped:'Dropped'};
+/* ===== SETTINGS YOU EDIT ===== */
+var DEFAULT_TMDB='eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIzYTcwYmM0NGJiZGQ4MGNiNDQzZjViNGM0MGZhZDY1ZiIsIm5iZiI6MTc5NzEzODM1OC45MDcsInN1YiI6IjZiMWUyN2I2Njc1YmUwYmE1NjUzN2E0NSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.HtImczbJ5azU9xLUAD5zNAsGMBvKbnyYO8uk2S7KaNY';   /* shared TMDB read token: works on every device */
+var SB_URL='';        /* Supabase: Project URL, e.g. https://xxxx.supabase.co */
+var SB_KEY='';        /* Supabase: anon public key */
+/* ============================= */
+var sb=null;
+var cfg=lsGet('watchlog.cfg',{});
+if(!cfg.tmdbKey)cfg.tmdbKey=DEFAULT_TMDB;
+function saveCfg(){lsSet('watchlog.cfg',cfg)}
+var IN_CLAUDE=!!(window.claude&&window.claude.use);
+var PC=lsGet('watchlog.posters.v3',{});          /* poster cache: key -> url, '' means looked up, none found */
+var pcTimer;function savePC(){clearTimeout(pcTimer);pcTimer=setTimeout(function(){lsSet('watchlog.posters.v3',PC)},500)}
+var posterNote='',posterOff=false;
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+var pkey=function(it){return it.type+'|'+it.title.toLowerCase()+'|'+(it.year||'')};
+
+/* ---------- built-in catalog: title, type, year, director or creator, genres, runtime (min), episodes ---------- */
+var RAW=[
+['Inception','movie',2010,'Christopher Nolan','Sci-Fi,Thriller',148],
+['Interstellar','movie',2014,'Christopher Nolan','Sci-Fi,Drama',169],
+['The Dark Knight','movie',2008,'Christopher Nolan','Action,Crime',152],
+['Oppenheimer','movie',2023,'Christopher Nolan','Drama,History',180],
+['Parasite','movie',2019,'Bong Joon-ho','Thriller,Drama',132],
+['Memories of Murder','movie',2003,'Bong Joon-ho','Crime,Mystery',132],
+['Spirited Away','movie',2001,'Hayao Miyazaki','Animation,Fantasy',125],
+['Princess Mononoke','movie',1997,'Hayao Miyazaki','Animation,Fantasy',134],
+['Your Name','movie',2016,'Makoto Shinkai','Animation,Romance',106],
+['A Silent Voice','movie',2016,'Naoko Yamada','Animation,Drama',130],
+['Perfect Blue','movie',1997,'Satoshi Kon','Animation,Thriller',81],
+['Akira','movie',1988,'Katsuhiro Otomo','Animation,Sci-Fi',124],
+['Pulp Fiction','movie',1994,'Quentin Tarantino','Crime,Drama',154],
+['Django Unchained','movie',2012,'Quentin Tarantino','Western,Drama',165],
+['The Godfather','movie',1972,'Francis Ford Coppola','Crime,Drama',175],
+['The Shawshank Redemption','movie',1994,'Frank Darabont','Drama',142],
+['Fight Club','movie',1999,'David Fincher','Drama,Thriller',139],
+['Se7en','movie',1995,'David Fincher','Crime,Thriller',127],
+['Whiplash','movie',2014,'Damien Chazelle','Drama,Music',106],
+['Blade Runner 2049','movie',2017,'Denis Villeneuve','Sci-Fi,Drama',164],
+['Dune','movie',2021,'Denis Villeneuve','Sci-Fi,Adventure',155],
+['3 Idiots','movie',2009,'Rajkumar Hirani','Comedy,Drama',170],
+['Dangal','movie',2016,'Nitesh Tiwari','Drama,Sports',161],
+['Lagaan','movie',2001,'Ashutosh Gowariker','Drama,Musical',224],
+['Andhadhun','movie',2018,'Sriram Raghavan','Thriller,Crime',139],
+['Gangs of Wasseypur','movie',2012,'Anurag Kashyap','Crime,Drama',160],
+['Zindagi Na Milegi Dobara','movie',2011,'Zoya Akhtar','Comedy,Drama',155],
+['Dil Chahta Hai','movie',2001,'Farhan Akhtar','Comedy,Drama',183],
+['Drishyam','movie',2015,'Nishikant Kamat','Crime,Thriller',163],
+['Breaking Bad','series',2008,'Vince Gilligan','Crime,Drama',0,62],
+['Better Call Saul','series',2015,'Vince Gilligan & Peter Gould','Crime,Drama',0,63],
+['Chernobyl','series',2019,'Johan Renck','Drama,History',0,5],
+['Dark','series',2017,'Baran bo Odar','Sci-Fi,Mystery',0,26],
+['Money Heist','series',2017,'Álex Pina','Crime,Thriller',0,41],
+['Sacred Games','series',2018,'Vikramaditya Motwane & Anurag Kashyap','Crime,Thriller',0,16],
+['Game of Thrones','series',2011,'David Benioff & D. B. Weiss','Fantasy,Drama',0,73],
+['Peaky Blinders','series',2013,'Steven Knight','Crime,Drama',0,36],
+['Stranger Things','series',2016,'The Duffer Brothers','Sci-Fi,Horror'],
+['Panchayat','series',2020,'Deepak Kumar Mishra','Comedy,Drama'],
+['The Family Man','series',2019,'Raj & DK','Action,Thriller'],
+['Scam 1992','series',2020,'Hansal Mehta','Crime,Drama',0,10],
+['Death Note','anime',2006,'Tetsuro Araki','Thriller,Mystery',0,37],
+['Fullmetal Alchemist: Brotherhood','anime',2009,'Yasuhiro Irie','Action,Adventure',0,64],
+['Steins;Gate','anime',2011,'Hiroshi Hamasaki','Sci-Fi,Thriller',0,24],
+['Cowboy Bebop','anime',1998,'Shinichiro Watanabe','Sci-Fi,Action',0,26],
+['Neon Genesis Evangelion','anime',1995,'Hideaki Anno','Sci-Fi,Drama',0,26],
+['Monster','anime',2004,'Masayuki Kojima','Thriller,Mystery',0,74],
+['Hunter x Hunter','anime',2011,'Hiroshi Kojina','Adventure,Fantasy',0,148],
+['Code Geass','anime',2006,'Goro Taniguchi','Sci-Fi,Drama',0,50],
+['Naruto','anime',2002,'Hayato Date','Action,Adventure',0,220],
+['Attack on Titan','anime',2013,'Tetsuro Araki','Action,Drama'],
+['Demon Slayer','anime',2019,'Haruo Sotozaki','Action,Fantasy'],
+['Haikyu!!','anime',2014,'Susumu Mitsunaka','Sports,Comedy']
+];
+var slug=function(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')};
+var CAT=RAW.map(function(r){return {src:'catalog',srcId:slug(r[0])+'-'+r[2],title:r[0],type:r[1],year:r[2],director:r[3],genres:r[4].split(','),runtime:r[5]||0,totalEps:r[6]||0,poster:''}});
+var GENRES=['Action','Adventure','Animation','Comedy','Crime','Drama','Fantasy','History','Horror','Music','Musical','Mystery','Romance','Sci-Fi','Sports','Thriller','Western'];
+
+/* ---------- state and storage ---------- */
+var S={items:new Map(),col:null,unsub:null,sync:'local',localCopy:[],tab:'library',pick:null,
+  f:{q:'',type:'all',status:'all',genre:'all',director:'all',sort:'added',view:cfg.view||'grid'},
+  wl:{type:'all',sort:'added'},
+  disc:{src:'catalog',q:'',type:'all',genre:'all',list:[],msg:'',busy:false,mode:'trending',page:1,more:false}};
+var all=function(){return Array.from(S.items.values())};
+function lsSave(){lsSet('watchlog.items.v1',all())}
+function lsLoad(){var a=lsGet('watchlog.items.v1',[]);S.items=new Map((Array.isArray(a)?a:[]).filter(function(x){return x&&x.id&&x.title}).map(function(x){return [x.id,x]}))}
+var chain=new Map();
+function dbFail(e){
+  var code=e&&e.code?e.code:'error';
+  toast(code==='quota_exceeded'?'Your database is full. Changes are kept in this browser only.':'Could not save to your database. Changes are kept in this browser only.');
+  S.col=null;if(S.unsub){try{S.unsub()}catch(x){}S.unsub=null}
+  S.sync='local';lsSave();setSync();
+}
+function persist(it,quiet){
+  var clean=JSON.parse(JSON.stringify(it));
+  S.items.set(clean.id,clean);
+  if(S.col){var col=S.col;var prev=chain.get(clean.id)||Promise.resolve();
+    chain.set(clean.id,prev.then(function(){return col.doc(clean.id).set(clean)}).catch(dbFail));}
+  else lsSave();
+  if(!quiet)refreshAll();
+}
+function unpersist(id){
+  S.items.delete(id);
+  if(S.col){var col=S.col;var prev=chain.get(id)||Promise.resolve();
+    chain.set(id,prev.then(function(){return col.doc(id).delete()}).catch(dbFail));}
+  else lsSave();
+  refreshAll();
+}
+function setSync(){
+  var m={local:'Saved in this browser',db:'Saved to your database',connecting:'Connecting…',slow:'Database not reachable yet'};
+  $('#sync').textContent=m[S.sync]||'';
+}
+async function connectDb(){
+  if(!(window.claude&&window.claude.use))return;
+  S.sync='connecting';setSync();
+  try{
+    var r=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    var db=r[0],user=r[1];var id=user?await user.id():null;
+    if(!db||!id){S.sync='local';setSync();return}
+    S.col=db.collection('data/users/'+id);
+    S.localCopy=all();
+    var timer=setTimeout(function(){S.sync='slow';setSync()},10000);
+    S.unsub=S.col.onSnapshot(function(snap){
+      if(snap.metadata.fromCache&&snap.empty)return;
+      clearTimeout(timer);
+      S.items=new Map(snap.docs.map(function(d){return [d.id,d.data()]}));
+      S.sync='db';setSync();refreshAll();
+    },function(){clearTimeout(timer);S.col=null;S.sync='local';lsLoad();setSync();refreshAll()});
+  }catch(e){S.col=null;S.sync='local';setSync()}
+}
+
+/* ---------- login and per-user storage (Supabase) ---------- */
+function sbChk(r){if(r.error)throw r.error;return r}
+function sbCol(uid){return {doc:function(id){return {
+  set:function(v){return sb.from('items').upsert({user_id:uid,id:id,data:v},{onConflict:'user_id,id'}).then(sbChk)},
+  delete:function(){return sb.from('items').delete().eq('user_id',uid).eq('id',id).then(sbChk)}}}}}
+function showLogin(msg){
+  var o=$('#sbLogin');
+  if(!o){o=document.createElement('div');o.id='sbLogin';
+    o.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:16px;overflow:auto';
+    o.innerHTML='<form id="sbForm" style="width:100%;max-width:360px;display:grid;gap:12px"><h2 style="margin:0">Watchlog</h2><p class="help" id="sbMsg"></p>'+
+      '<label class="fld"><span>Email</span><input id="sb-email" type="email" required autocomplete="email"></label>'+
+      '<label class="fld"><span>Password (6+ characters)</span><input id="sb-pass" type="password" required minlength="6" autocomplete="current-password"></label>'+
+      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Sign in</button><button class="btn" type="button" id="sbUp">Create account</button></div></form>';
+    document.body.appendChild(o);
+    $('#sbForm').addEventListener('submit',function(e){e.preventDefault();sbAuth(false)});
+    $('#sbUp').addEventListener('click',function(){var f=$('#sbForm');if(f.reportValidity())sbAuth(true)});
+  }
+  o.hidden=false;$('#sbMsg').textContent=msg||'Sign in to keep your list on every device.';
+}
+async function sbAuth(signup){
+  var em=$('#sb-email').value.trim(),pw=$('#sb-pass').value;$('#sbMsg').textContent='Please wait…';
+  try{
+    var r=signup?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+    if(r.error)throw r.error;
+    if(r.data&&r.data.session)await openSb(r.data.session.user);
+    else $('#sbMsg').textContent='Account created. Check your email to confirm it, then sign in.';
+  }catch(e){$('#sbMsg').textContent=(e&&e.message)||'Could not sign in.'}
+}
+async function openSb(user){
+  try{
+    S.sync='connecting';setSync();
+    var local=lsGet('watchlog.items.v1',[]);
+    var r=await sb.from('items').select('data').eq('user_id',user.id).limit(5000);
+    if(r.error)throw r.error;
+    S.items=new Map(r.data.map(function(x){return [x.data.id,x.data]}));
+    S.col=sbCol(user.id);S.localCopy=Array.isArray(local)?local.filter(function(x){return x&&x.id&&x.title}):[];
+    S.sync='db';setSync();var o=$('#sbLogin');if(o)o.hidden=true;refreshAll();
+  }catch(e){showLogin('Could not load your list: '+((e&&e.message)||'error'))}
+}
+async function initSb(){
+  if(!SB_URL||!SB_KEY||!window.supabase||IN_CLAUDE)return;
+  sb=window.supabase.createClient(SB_URL,SB_KEY);
+  var r=await sb.auth.getSession();
+  if(r.data&&r.data.session)openSb(r.data.session.user);else showLogin();
+}
+
+/* ---------- helpers ---------- */
+var fmtR=function(n){return Number.isInteger(n)?String(n):n.toFixed(1)};
+var hue=function(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;return h};
+var GH={'Action':8,'Adventure':34,'Animation':172,'Comedy':46,'Crime':352,'Drama':328,'Fantasy':276,'History':24,'Horror':300,'Music':196,'Musical':212,'Mystery':248,'Romance':342,'Sci-Fi':205,'Sports':142,'Thriller':264,'Western':30,'War':14};
+var ghue=function(g){return GH[g]!==undefined?GH[g]:hue(g)};
+var posterHue=function(it){return (ghue((it.genres&&it.genres[0])||it.title)+(hue(it.title)%36)-18+360)%360};
+function chips(genres,n){return genres.length?'<div class="chips">'+genres.slice(0,n||3).map(function(g){return '<span class="chip" style="--gh:'+ghue(g)+'">'+esc(g)+'</span>'}).join('')+'</div>':''}
+var initials=function(t){return t.replace(/[^A-Za-z0-9À-ɏ ]/g,'').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase()||'?'};
+function poster(it){
+  if(S.vis)S.vis.push(it);
+  var url=it.poster||PC[pkey(it)]||'';
+  var img=url&&/^https:\/\//.test(url)?'<img src="'+esc(url)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';
+  var rate=it.rating?'<span class="pr">★ '+fmtR(it.rating)+'</span>':'';
+  var pb=it.type!=='movie'&&it.status==='watching'&&it.totalEps?'<span class="pb"><i style="width:'+Math.min(100,(it.epDone||0)/it.totalEps*100).toFixed(0)+'%"></i></span>':'';
+  return '<div class="poster" data-pk="'+esc(pkey(it))+'" data-type="'+esc(it.type)+'" style="--h:'+posterHue(it)+'"><span class="pt">'+esc(TYPES[it.type]||'')+'</span>'+rate+'<span class="pn">'+esc(it.title)+'</span><span class="pi">'+esc(initials(it.title))+'</span>'+img+pb+'</div>';
+}
+document.addEventListener('error',function(e){if(e.target&&e.target.tagName==='IMG'&&e.target.closest('.poster'))e.target.remove()},true);
+function minutes(it){
+  var per=it.runtime||(it.type==='anime'?24:45);
+  if(it.type==='movie')return it.status==='completed'?(it.runtime||110)*(1+(it.rewatch||0)):0;
+  if(it.status==='planned')return 0;
+  var eps=it.status==='completed'?(it.totalEps||it.epDone||0):(it.epDone||0);
+  return per*eps;
+}
+function backlog(it){
+  if(it.type==='movie')return it.runtime||110;
+  return (it.runtime||(it.type==='anime'?24:45))*(it.totalEps||0);
+}
+function blank(){return {id:uid(),type:'movie',title:'',year:0,director:'',genres:[],status:'planned',rating:0,notes:'',poster:'',runtime:0,totalEps:0,season:0,epDone:0,platform:'',watchedOn:'',fav:false,rewatch:0,addedAt:new Date().toISOString(),src:'manual',srcId:''}}
+function fromCand(c,status){
+  var it=blank();
+  it.type=c.type;it.title=c.title;it.year=c.year||0;it.director=c.director||'';it.genres=(c.genres||[]).slice();it.status=status;
+  it.poster=c.poster||'';it.runtime=c.runtime||0;it.totalEps=c.totalEps||0;it.src=c.src;it.srcId=String(c.srcId);
+  if(status==='completed'){it.watchedOn=todayStr();if(it.type!=='movie'&&it.totalEps)it.epDone=it.totalEps}
+  return it;
+}
+function inLibrary(c){
+  var t=c.title.toLowerCase();
+  return all().find(function(i){return (i.src===c.src&&i.srcId===String(c.srcId))||(i.title.toLowerCase()===t&&Math.abs((i.year||0)-(c.year||0))<=1)});
+}
+var toastTimer;
+function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.hidden=true},3000)}
+async function saveFile(name,text){
+  try{
+    if(window.claude&&window.claude.use){var d=await window.claude.use('downloads');
+      if(d){await d.save({filename:name,data:text});toast('Saved '+name);return}}
+  }catch(e){if(e&&e.code==='declined')return}
+  var url=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
+  var a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},2000);
+}
+
+/* ---------- online sources ---------- */
+var TMDB='https://api.themoviedb.org/3';var tmdbGenres=null;
+var GMAP={'Science Fiction':'Sci-Fi','Sci-Fi & Fantasy':'Sci-Fi','Action & Adventure':'Action','War & Politics':'History','Suspense':'Thriller','Sci-Fi':'Sci-Fi'};
+var normG=function(n){return GMAP[n]||n};
+async function tmdbJson(path){
+  var k=cfg.tmdbKey||'';var bearer=k.length>40;   /* short v3 key, or the long v4 "read access token" */
+  var url=TMDB+path+(bearer?'':(path.indexOf('?')>-1?'&':'?')+'api_key='+encodeURIComponent(k));
+  var r=await fetch(url,bearer?{headers:{Authorization:'Bearer '+k,accept:'application/json'}}:undefined);
+  if(r.status===401)throw new Error('key');if(!r.ok)throw new Error('http'+r.status);return r.json();
+}
+async function loadGenres(){
+  if(tmdbGenres)return tmdbGenres;
+  var r=await Promise.all([tmdbJson('/genre/movie/list'),tmdbJson('/genre/tv/list')]);
+  tmdbGenres={};r[0].genres.concat(r[1].genres).forEach(function(g){tmdbGenres[g.id]=normG(g.name)});return tmdbGenres;
+}
+function mapTmdb(results,g,force){
+  return results.filter(function(r){var mt=force||r.media_type;return mt==='movie'||mt==='tv'}).map(function(r){
+    var mt=force||r.media_type;
+    var genres=(r.genre_ids||[]).map(function(id){return g[id]}).filter(Boolean);
+    var jp=(r.origin_country||[]).indexOf('JP')>-1&&genres.indexOf('Animation')>-1;
+    return {src:'tmdb',srcId:mt+'-'+r.id,type:mt==='tv'?(jp?'anime':'series'):'movie',title:r.title||r.name,
+      year:parseInt((r.release_date||r.first_air_date||'').slice(0,4))||0,poster:r.poster_path?'https://image.tmdb.org/t/p/w342'+r.poster_path:'',
+      genres:genres,director:'',runtime:0,totalEps:0};
+  });
+}
+async function tmdbSearch(q,page){
+  var g=await loadGenres();
+  var j=await tmdbJson('/search/multi?include_adult=false&page='+(page||1)+'&query='+encodeURIComponent(q));
+  return mapTmdb(j.results,g,null);
+}
+var BROWSE={trending:['/trending/all/week?',null],top:['/movie/top_rated?','movie'],series:['/tv/top_rated?','tv'],
+  hindi:['/discover/movie?with_original_language=hi&sort_by=popularity.desc&vote_count.gte=100&','movie'],
+  anime:['/discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc&','tv']};
+async function tmdbBrowse(mode,page){
+  var g=await loadGenres();var b=BROWSE[mode]||BROWSE.trending;
+  var j=await tmdbJson(b[0]+'page='+page);
+  return mapTmdb(j.results,g,b[1]);
+}
+var dur=function(s){var h=/(\d+)\s*hr/.exec(s||''),m=/(\d+)\s*min/.exec(s||'');return (h?+h[1]*60:0)+(m?+m[1]:0)};
+var flip=function(n){var p=String(n).split(', ');return p.length===2?p[1]+' '+p[0]:n};
+async function jikanSearch(q){
+  var r=await fetch('https://api.jikan.moe/v4/anime?limit=12&sfw=true&q='+encodeURIComponent(q));
+  if(!r.ok)throw new Error('http'+r.status);var j=await r.json();
+  return j.data.map(function(a){
+    var y=a.year||(a.aired&&a.aired.prop&&a.aired.prop.from&&a.aired.prop.from.year)||0;
+    return {src:'jikan',srcId:a.mal_id,type:'anime',title:a.title_english||a.title,year:y,
+      poster:(a.images&&a.images.jpg&&a.images.jpg.image_url)||'',genres:(a.genres||[]).map(function(g){return normG(g.name)}),
+      totalEps:a.episodes||0,runtime:dur(a.duration),director:''};
+  });
+}
+async function enrich(c){
+  var o=Object.assign({},c);
+  try{
+    if(c.src==='tmdb'){
+      var p=String(c.srcId).split('-');
+      if(p[0]==='movie'){var m=await tmdbJson('/movie/'+p[1]+'?append_to_response=credits');
+        o.runtime=m.runtime||0;o.director=(m.credits.crew||[]).filter(function(x){return x.job==='Director'}).map(function(x){return x.name}).join(' & ');}
+      else{var t=await tmdbJson('/tv/'+p[1]);
+        o.totalEps=t.number_of_episodes||0;o.runtime=(t.episode_run_time&&t.episode_run_time[0])||0;
+        o.director=(t.created_by||[]).map(function(x){return x.name}).join(' & ');}
+    }else if(c.src==='jikan'){
+      var r=await fetch('https://api.jikan.moe/v4/anime/'+c.srcId+'/staff');
+      if(r.ok){var j=await r.json();
+        o.director=j.data.filter(function(s){return (s.positions||[]).indexOf('Director')>-1}).map(function(s){return flip(s.person.name)}).slice(0,2).join(' & ');}
+    }
+  }catch(e){}
+  return o;
+}
+var searchTimer;
+async function runSearch(append){
+  var d=S.disc,q=d.q.trim().toLowerCase();d.msg='';
+  var local=function(){
+    d.list=CAT.filter(function(c){
+      return (d.type==='all'||c.type===d.type)&&(d.genre==='all'||c.genres.indexOf(d.genre)>-1)&&
+        (!q||(c.title+' '+c.director+' '+c.genres.join(' ')).toLowerCase().indexOf(q)>-1);
+    }).sort(function(a,b){return b.year-a.year});d.more=false;
+  };
+  if(d.src==='catalog'){local();return renderResults()}
+  if(d.src==='tmdb'&&!cfg.tmdbKey){d.list=[];d.more=false;d.msg='Add your free TMDB API key in Settings to browse and search movies and series online.';return renderResults()}
+  if(d.src==='jikan'&&!q){d.list=[];d.more=false;d.msg='Type an anime name to search.';return renderResults()}
+  if(append)d.page++;else d.page=1;
+  d.busy=true;if(!append){d.msg='Loading…';renderResults()}
+  try{
+    var more=d.src==='tmdb'?(q?await tmdbSearch(d.q.trim(),d.page):await tmdbBrowse(d.mode,d.page)):await jikanSearch(d.q.trim());
+    if(append){var seen={};d.list.forEach(function(c){seen[c.srcId]=1});more=more.filter(function(c){return !seen[c.srcId]});d.list=d.list.concat(more)}
+    else d.list=more;
+    d.more=d.src==='tmdb'&&more.length>=8;
+    d.msg=d.list.length?'':'No results.';
+  }catch(e){
+    d.more=false;
+    if(e&&e.message==='key'){d.list=[];d.msg='TMDB did not accept that key. Open Settings and press Test connection.'}
+    else{d.msg='Online search is not available in this view, so the built-in catalog is shown. Open the downloaded Watchlog file in your browser to search TMDB and Jikan.';local()}
+  }
+  d.busy=false;renderResults();
+}
+
+/* ---------- rendering ---------- */
+function counts(){var its=all();return {wl:its.filter(function(i){return i.status==='planned'}).length}}
+function renderTabs(){
+  var c=counts();
+  var t=[['library','Library',''],['watchlist','Watchlist',c.wl?String(c.wl):''],['discover','Discover',''],['stats','Stats','']];
+  $('#tabs').innerHTML=t.map(function(x){return '<button class="tab" type="button" data-act="tab" data-v="'+x[0]+'"'+(S.tab===x[0]?' aria-current="page"':'')+'>'+x[1]+(x[2]?'<small>'+x[2]+'</small>':'')+'</button>'}).join('');
+}
+function opts(list,sel,allLabel){
+  return '<option value="all">'+esc(allLabel)+'</option>'+list.map(function(v){return '<option value="'+esc(v[0])+'"'+(v[0]===sel?' selected':'')+'>'+esc(v[1])+'</option>'}).join('');
+}
+function segBtns(path,cur,list){
+  return '<div class="seg" role="group">'+list.map(function(x){return '<button type="button" data-act="set" data-path="'+path+'" data-v="'+x[0]+'" aria-pressed="'+(cur===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+}
+var TYPE_SEG=[['all','All'],['movie','Movies'],['series','Series'],['anime','Anime']];
+function uniq(a){return Array.from(new Set(a.filter(Boolean))).sort(function(x,y){return x.localeCompare(y)})}
+function splitDir(s){return String(s||'').split(/\s*&\s*/).filter(Boolean)}
+function toolbar(){
+  var f=S.f,its=all();
+  if(S.tab==='library'){
+    var gs=uniq([].concat.apply([],its.map(function(i){return i.genres})));
+    var ds=uniq([].concat.apply([],its.map(function(i){return splitDir(i.director)})));
+    return '<div class="tb"><input class="grow" id="lib-q" type="search" placeholder="Search title, director or genre" aria-label="Search library" data-bind="f.q" value="'+esc(f.q)+'">'+
+      segBtns('f.type',f.type,TYPE_SEG)+
+      '<select id="lib-status" aria-label="Status" data-bind="f.status">'+opts(Object.keys(STATUS).map(function(k){return [k,STATUS[k]]}),f.status,'Any status')+'</select>'+
+      '<select id="lib-genre" aria-label="Genre" data-bind="f.genre">'+opts(gs.map(function(g){return [g,g]}),f.genre,'Any genre')+'</select>'+
+      '<select id="lib-dir" aria-label="Director" data-bind="f.director">'+opts(ds.map(function(g){return [g,g]}),f.director,'Any director')+'</select>'+
+      '<select id="lib-sort" aria-label="Sort" data-bind="f.sort">'+['added|Recently added','title|Title A–Z','year|Newest release','rating|Highest rated','watched|Recently watched'].map(function(o){var p=o.split('|');return '<option value="'+p[0]+'"'+(f.sort===p[0]?' selected':'')+'>'+p[1]+'</option>'}).join('')+'</select>'+
+      segBtns('f.view',f.view,[['grid','Grid'],['list','List']])+'</div>';
+  }
+  if(S.tab==='watchlist'){
+    return '<div class="tb">'+segBtns('wl.type',S.wl.type,TYPE_SEG)+
+      '<select id="wl-sort" aria-label="Sort" data-bind="wl.sort">'+['added|Recently added','year|Newest release','length|Shortest first','title|Title A–Z'].map(function(o){var p=o.split('|');return '<option value="'+p[0]+'"'+(S.wl.sort===p[0]?' selected':'')+'>'+p[1]+'</option>'}).join('')+'</select>'+
+      '<button class="btn primary" type="button" data-act="pick">Pick for tonight</button></div>';
+  }
+  if(S.tab==='discover'){
+    var d=S.disc;
+    var srcSeg='<div class="seg" role="group" aria-label="Source">'+[['catalog','Built-in catalog'],['tmdb','Movies and series (TMDB)'],['jikan','Anime (Jikan)']].map(function(x){return '<button type="button" data-act="src" data-v="'+x[0]+'" aria-pressed="'+(d.src===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+    var extra=d.src==='catalog'?segBtns('disc.type',d.type,TYPE_SEG)+'<select id="disc-genre" aria-label="Genre" data-bind="disc.genre">'+opts(GENRES.map(function(g){return [g,g]}),d.genre,'Any genre')+'</select>':(d.src==='tmdb'?segBtns('disc.mode',d.mode,[['trending','Trending'],['top','Top movies'],['hindi','Hindi movies'],['series','Top series'],['anime','Anime']]):'');
+    return '<div class="tb">'+srcSeg+'</div><div class="tb"><input class="grow" id="disc-q" type="search" placeholder="'+(d.src==='catalog'?'Filter the catalog by title, director or genre':'Search by title')+'" aria-label="Search" data-bind="disc.q" value="'+esc(d.q)+'">'+extra+'</div>';
+  }
+  return '';
+}
+function renderToolbar(){$('#toolbar').innerHTML=toolbar()}
+function renderBanner(){
+  var h='',its=all();
+  var samples=its.filter(function(i){return i.sample}).length;
+  if(samples)h+='<div class="note"><p>'+samples+' sample titles are in your library so you can see how Watchlog works.</p><button class="btn sm" type="button" data-act="rmsamples">Remove samples</button></div>';
+  if(S.col&&S.localCopy.length){
+    var missing=S.localCopy.filter(function(i){return !S.items.has(i.id)});
+    if(missing.length)h+='<div class="note"><p>'+missing.length+' titles were saved in this browser earlier. Copy them to your database?</p><button class="btn sm" type="button" data-act="migrate">Copy to database</button></div>';
+  }
+  if(!cfg.hidePosterNote){
+    var dismiss='<button class="btn sm ghost" type="button" data-act="hidepn">Dismiss</button>';
+    var settingsBtn='<button class="btn sm" type="button" data-act="settings">Open settings</button>';
+    var missing2=(S.vis||[]).some(function(i){return !i.poster&&!PC[pkey(i)]});
+    if(IN_CLAUDE){if(missing2)h+='<div class="note"><p>Posters cannot load inside Claude, because this view blocks outside websites. Open the downloaded Watchlog.html in your browser to see them.</p>'+dismiss+'</div>'}
+    else if(posterNote==='blocked')h+='<div class="note"><p>Could not reach any poster source. Check your internet connection, then reload.</p>'+settingsBtn+dismiss+'</div>';
+    else if(posterNote==='bad')h+='<div class="note"><p>TMDB rejected your key, so posters come from Wikipedia instead. Open Settings and press Test connection.</p>'+settingsBtn+dismiss+'</div>';
+    else if(posterNote==='tmdbblocked')h+='<div class="note"><p>This network cannot reach TMDB, so posters come from Wikipedia instead. Settings has a connection test.</p>'+settingsBtn+dismiss+'</div>';
+  }
+  $('#banner').innerHTML=h;
+}
+function refreshAll(){
+  renderTabs();renderBanner();
+  var ae=document.activeElement;
+  if(!(ae&&$('#toolbar').contains(ae)))renderToolbar();
+  renderResults();
+}
+function card(it,extra){
+  var prog=it.type!=='movie'&&(it.status==='watching'||it.status==='onhold')?'S'+(it.season||1)+' · episode '+(it.epDone||0)+(it.totalEps?' of '+it.totalEps:''):'';
+  return '<article class="card" tabindex="0" data-act="open" data-id="'+esc(it.id)+'">'+poster(it)+'<div class="meta"><h3>'+esc(it.title)+(it.fav?'<span class="fav" title="Favourite">♥</span>':'')+'</h3>'+
+    '<p class="sub">'+esc([it.year||'',it.director].filter(Boolean).join(' · '))+'</p>'+chips(it.genres,3)+
+    '<div class="foot"><span class="pill s-'+it.status+'">'+STATUS[it.status]+'</span></div>'+
+    (prog?'<p class="prog">'+prog+'</p>':'')+(extra||'')+'</div></article>';
+}
+function libList(){
+  var f=S.f,q=f.q.trim().toLowerCase();
+  var L=all().filter(function(i){
+    return (f.type==='all'||i.type===f.type)&&(f.status==='all'||i.status===f.status)&&(f.genre==='all'||i.genres.indexOf(f.genre)>-1)&&
+      (f.director==='all'||splitDir(i.director).indexOf(f.director)>-1)&&
+      (!q||(i.title+' '+i.director+' '+i.genres.join(' ')+' '+(i.notes||'')).toLowerCase().indexOf(q)>-1);
+  });
+  var s={added:function(a,b){return b.addedAt.localeCompare(a.addedAt)},title:function(a,b){return a.title.localeCompare(b.title)},year:function(a,b){return (b.year||0)-(a.year||0)},
+    rating:function(a,b){return (b.rating||0)-(a.rating||0)},watched:function(a,b){return (b.watchedOn||'').localeCompare(a.watchedOn||'')}}[f.sort];
+  return L.sort(s);
+}
+function emptyLibrary(){
+  return '<div class="empty"><h2>Your library is empty</h2><p>Add a title you have watched, put something on your watchlist, or look at a few sample entries first.</p><div class="row-btns"><button class="btn primary" type="button" data-act="tab" data-v="discover">Find a title</button><button class="btn" type="button" data-act="add">Add by hand</button><button class="btn" type="button" data-act="sample">Add sample titles</button></div></div>';
+}
+function viewLibrary(){
+  var all_=all();if(!all_.length)return emptyLibrary();
+  var L=libList();
+  if(!L.length)return '<p class="count">Nothing matches these filters.</p>';
+  return '<p class="count">'+L.length+' of '+all_.length+' titles</p><div class="cards'+(S.f.view==='list'?' list':'')+'">'+L.map(function(i){return card(i)}).join('')+'</div>';
+}
+function wlItems(){
+  var L=all().filter(function(i){return i.status==='planned'&&(S.wl.type==='all'||i.type===S.wl.type)});
+  var s={added:function(a,b){return b.addedAt.localeCompare(a.addedAt)},year:function(a,b){return (b.year||0)-(a.year||0)},
+    length:function(a,b){return (backlog(a)||99999)-(backlog(b)||99999)},title:function(a,b){return a.title.localeCompare(b.title)}}[S.wl.sort];
+  return L.sort(s);
+}
+function viewWatchlist(){
+  var L=wlItems(),h='';
+  var p=S.pick&&S.items.get(S.pick);
+  if(p&&p.status==='planned'){
+    var len=p.type==='movie'?(p.runtime?p.runtime+' min':''):(p.totalEps?p.totalEps+' episodes':'');
+    h+='<section class="pick"><div class="poster-wrap">'+poster(p)+'</div><div class="meta"><span class="lbl">Tonight</span><h2>'+esc(p.title)+'</h2><p class="sub">'+esc([TYPES[p.type],p.year||'',p.director,len].filter(Boolean).join(' · '))+'</p>'+chips(p.genres,4)+
+      '<div class="side"><button class="btn primary sm" type="button" data-act="start" data-id="'+esc(p.id)+'">Start watching</button><button class="btn sm" type="button" data-act="pick">Pick another</button></div></div></section>';
+  }
+  if(!L.length)return h+'<div class="empty"><h2>Nothing on your watchlist</h2><p>Titles you plan to watch show up here. Add them from Discover or with the Add title button.</p><div class="row-btns"><button class="btn primary" type="button" data-act="tab" data-v="discover">Find a title</button></div></div>';
+  var mins=L.reduce(function(a,i){return a+backlog(i)},0);
+  h+='<p class="count">'+L.length+' to watch'+(mins?' · about '+Math.round(mins/60)+' hours in total':'')+'</p><div class="cards list">'+L.map(function(i){
+    return card(i,'<div class="side"><button class="btn primary sm" type="button" data-act="start" data-id="'+esc(i.id)+'">Start</button><button class="btn sm" type="button" data-act="done" data-id="'+esc(i.id)+'">Watched</button></div>');
+  }).join('')+'</div>';
+  return h;
+}
+function viewDiscover(){var h0=viewDiscover0();var d=S.disc;return h0+(d.more&&d.src==='tmdb'?'<div class="row-btns" style="margin-top:24px"><button class="btn" type="button" data-act="more">'+(d.busy?'Loading…':'Load more')+'</button></div>':'')}
+function viewDiscover0(){
+  var d=S.disc,h='';
+  if(d.msg)h+='<div class="note"><p>'+esc(d.msg)+'</p></div>';
+  if(!d.list.length)return h+(d.msg?'':'<p class="count">No matches.</p>');
+  h+='<p class="count">'+d.list.length+' results</p><div class="cards">'+d.list.map(function(c,i){
+    var inl=inLibrary(c);
+    var actions=inl?'<div class="side"><span class="pill s-'+inl.status+'">'+STATUS[inl.status]+'</span><button class="btn sm" type="button" data-act="open" data-id="'+esc(inl.id)+'">Open</button></div>'
+      :'<div class="side"><button class="btn primary sm" type="button" data-act="cadd" data-i="'+i+'" data-v="planned">Watchlist</button><button class="btn sm" type="button" data-act="cadd" data-i="'+i+'" data-v="completed">Watched</button></div>';
+    return '<article class="card">'+poster(c)+'<div class="meta"><h3>'+esc(c.title)+'</h3><p class="sub">'+esc([TYPES[c.type],c.year||'',c.director].filter(Boolean).join(' · '))+'</p>'+chips(c.genres||[],3)+actions+'</div></article>';
+  }).join('')+'</div>';
+  return h;
+}
+
+/* ---------- stats ---------- */
+function tbl(head,rows){return '<details class="dt"><summary>View as table</summary><table><thead><tr>'+head.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(x){return '<td>'+esc(x)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></details>'}
+function hbars(pairs,unit){
+  var max=Math.max.apply(null,pairs.map(function(p){return p[1]}));
+  return pairs.map(function(p){return '<div class="hrow" title="'+esc(p[0])+': '+p[1]+'"><span class="l">'+esc(p[0])+'</span><span class="track"><span class="fill" style="width:'+(p[1]/max*100).toFixed(1)+'%"></span></span><span class="v">'+p[1]+'</span></div>'}).join('');
+}
+function cols(pairs,titles){
+  var max=Math.max.apply(null,pairs.map(function(p){return p[1]}))||1;
+  return '<div class="cols">'+pairs.map(function(p,i){return '<div class="col" title="'+esc((titles&&titles[i])||p[0])+': '+p[1]+'"><div class="cw"><span class="cv">'+(p[1]||'')+'</span><span class="cb" style="--r:'+(p[1]/max).toFixed(3)+';'+(p[1]?'':'visibility:hidden')+'"></span></div><div class="cl">'+esc(p[0])+'</div></div>'}).join('')+'</div>';
+}
+function topN(map,n){return Object.keys(map).map(function(k){return [k,map[k]]}).sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0])}).slice(0,n)}
+function viewStats(){
+  var its=all();
+  var seen=its.filter(function(i){return i.status!=='planned'});
+  if(!seen.length)return '<div class="empty"><h2>No stats yet</h2><p>Stats appear once you mark something as watching or completed.</p><div class="row-btns"><button class="btn primary" type="button" data-act="tab" data-v="discover">Find a title</button></div></div>';
+  var done=its.filter(function(i){return i.status==='completed'});
+  var mins=seen.reduce(function(a,i){return a+minutes(i)},0);
+  var rated=its.filter(function(i){return i.rating>0});
+  var avg=rated.length?rated.reduce(function(a,i){return a+i.rating},0)/rated.length:0;
+  var planned=its.filter(function(i){return i.status==='planned'});
+  var pmins=planned.reduce(function(a,i){return a+backlog(i)},0);
+  var facts='<div class="facts"><div class="fact"><b>'+seen.length+'</b><span>titles started</span></div><div class="fact"><b>'+done.length+'</b><span>completed</span></div>'+
+    '<div class="fact"><b>'+Math.round(mins/60)+'</b><span>hours watched (estimate)</span></div><div class="fact"><b>'+(avg?avg.toFixed(1):'–')+'</b><span>average rating</span></div>'+
+    '<div class="fact"><b>'+planned.length+'</b><span>on watchlist'+(pmins?', about '+Math.round(pmins/60)+' h':'')+'</span></div></div>';
+  var g={},dr={};
+  seen.forEach(function(i){i.genres.forEach(function(x){g[x]=(g[x]||0)+1});splitDir(i.director).forEach(function(x){dr[x]=(dr[x]||0)+1})});
+  var tg=topN(g,8),td=topN(dr,8);
+  var now=new Date(),months=[],mt=[];
+  for(var k=11;k>=0;k--){var d=new Date(now.getFullYear(),now.getMonth()-k,1);months.push([d.getFullYear()+'-'+pad(d.getMonth()+1),d.toLocaleString('en',{month:'short'})]);mt.push(d.toLocaleString('en',{month:'long',year:'numeric'}))}
+  var mc=months.map(function(m){return [m[1],done.filter(function(i){return (i.watchedOn||'').slice(0,7)===m[0]}).length]});
+  var rd=[];for(var r=1;r<=10;r++)rd.push([String(r),rated.filter(function(i){return Math.round(i.rating)===r}).length]);
+  var top=rated.slice().sort(function(a,b){return b.rating-a.rating||(b.watchedOn||'').localeCompare(a.watchedOn||'')}).slice(0,5);
+  var ty={movie:0,series:0,anime:0};seen.forEach(function(i){ty[i.type]++});
+  return facts+'<div class="charts">'+
+    '<section class="chart"><h2>Genres you watch most</h2><p>Number of titles started</p>'+(tg.length?hbars(tg):'<p>No genres yet.</p>')+tbl(['Genre','Titles'],tg)+'</section>'+
+    '<section class="chart"><h2>Directors you return to</h2><p>Number of titles started</p>'+(td.length?hbars(td):'<p>No directors yet.</p>')+tbl(['Director','Titles'],td)+'</section>'+
+    '<section class="chart"><h2>Completed per month</h2><p>Last 12 months, by the date you finished</p>'+cols(mc,mt)+tbl(['Month','Completed'],mc.map(function(m,i){return [mt[i],m[1]]}))+'</section>'+
+    '<section class="chart"><h2>How you rate</h2><p>Number of titles at each rating, rounded to a whole point</p>'+(rated.length?cols(rd):'<p>Rate a title to see this.</p>')+(rated.length?tbl(['Rating','Titles'],rd):'')+'</section>'+
+    '<section class="chart"><h2>Top rated</h2><p>Your five highest ratings</p>'+(top.length?'<ul class="toplist">'+top.map(function(i){return '<li><span>'+esc(i.title)+'</span><span>'+fmtR(i.rating)+'</span></li>'}).join('')+'</ul>':'<p>Nothing rated yet.</p>')+'</section>'+
+    '<section class="chart"><h2>Split by type</h2><p>Titles started</p>'+hbars([['Movies',ty.movie],['Series',ty.series],['Anime',ty.anime]])+tbl(['Type','Titles'],[['Movies',ty.movie],['Series',ty.series],['Anime',ty.anime]])+'</section>'+
+    '</div>';
+}
+function renderHero(){
+  var el=$('#hero');
+  if(S.tab!=='library'||!S.items.size){el.innerHTML='';return}
+  var its=all();
+  var seen=its.filter(function(i){return i.status!=='planned'});
+  var mins=seen.reduce(function(a,i){return a+minutes(i)},0);
+  var waiting=its.filter(function(i){return i.status==='planned'}).length;
+  var cont=its.filter(function(i){return i.status==='watching'}).slice(0,3);
+  var bits=[seen.length+' started',Math.round(mins/60)+' hours watched',waiting+' waiting on your watchlist'];
+  el.innerHTML='<section class="hero"><div class="hero-l"><p class="kick">Your watch log</p><h1>Aaj kya dekhna hai?</h1><p class="hero-s">'+esc(bits.join(' · '))+'</p>'+
+    '<div class="row-btns" style="justify-content:flex-start"><button class="btn primary" type="button" data-act="pick">Pick for tonight</button><button class="btn" type="button" data-act="add">Add title</button></div></div>'+
+    (cont.length?'<div class="hero-r"><p class="kick">Continue watching</p>'+cont.map(function(i){
+      var pct=i.totalEps?Math.min(100,(i.epDone||0)/i.totalEps*100):0;
+      return '<button class="cont" type="button" data-act="open" data-id="'+esc(i.id)+'">'+poster(i)+'<div><b>'+esc(i.title)+'</b><small>S'+(i.season||1)+' · episode '+(i.epDone||0)+(i.totalEps?' of '+i.totalEps:'')+'</small>'+(i.totalEps?'<div class="bar2"><i style="width:'+pct.toFixed(0)+'%"></i></div>':'')+'</div></button>';
+    }).join('')+'</div>':'')+'</section>';
+}
+function renderResults(){
+  S.vis=[];
+  renderHero();
+  var v={library:viewLibrary,watchlist:viewWatchlist,discover:viewDiscover,stats:viewStats}[S.tab]();
+  $('#results').innerHTML=v;
+  ensurePosters(S.vis);renderBanner();
+}
+
+/* ---------- posters: looked up once per title, then cached in this browser ---------- */
+var pq=[],pqSet={},pqRun=false,fails=0;
+var tmdbDown=false,tmdbFails=0;
+/* keyless fallback: the lead image of the Wikipedia article (for films this is the poster) */
+async function wikiPoster(it){
+  var kind=it.type==='movie'?'film':(it.type==='anime'?'anime':'TV series');
+  var q=it.title+' '+(it.year||'')+' '+kind;
+  var r=await fetch('https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=342&format=json&origin=*&gsrsearch='+encodeURIComponent(q));
+  if(!r.ok)throw new Error('http'+r.status);
+  var j=await r.json();var pages=j.query&&j.query.pages?Object.keys(j.query.pages).map(function(k){return j.query.pages[k]}):[];
+  pages.sort(function(a,b){return a.index-b.index});
+  /* accept only the title itself or "Title (year film / TV series / anime)", never a person or a book */
+  var want=it.title.toLowerCase();
+  var p=pages.find(function(x){
+    if(!x.thumbnail)return false;
+    var t=x.title.toLowerCase();
+    var ym=/\b(\d{4})\b/.exec(t);if(ym&&it.year&&Math.abs(+ym[1]-it.year)>1)return false;
+    if(t===want)return true;
+    return t.indexOf(want+' (')===0&&/(film|tv series|miniseries|television series|anime)\)$/.test(t);
+  });
+  return p?p.thumbnail.source:'';
+}
+async function findPoster(it){
+  var tmdbErr=false;
+  if(cfg.tmdbKey&&!tmdbDown){
+    try{
+      var kind=it.type==='movie'?'movie':'tv';   /* anime are TV series on TMDB too */
+      var q='/search/'+kind+'?query='+encodeURIComponent(it.title);
+      var yr=it.year?(kind==='movie'?'&year=':'&first_air_date_year=')+it.year:'';
+      var res=(await tmdbJson(q+yr)).results||[];
+      if(!res.some(function(x){return x.poster_path})&&yr)res=(await tmdbJson(q)).results||[];
+      tmdbFails=0;
+      var withP=res.filter(function(x){return x.poster_path});
+      var t=it.title.toLowerCase();
+      var m=withP.find(function(x){return (x.title||x.name||'').toLowerCase()===t})||withP[0];
+      if(m)return 'https://image.tmdb.org/t/p/w342'+m.poster_path;
+    }catch(e){
+      if(e&&e.message==='key'){tmdbDown=true;posterNote='bad'}
+      else if(e instanceof TypeError){tmdbErr=true;if(++tmdbFails>=4){tmdbDown=true;posterNote='tmdbblocked'}}   /* a single blip does not switch TMDB off */
+      else throw e;
+    }
+  }
+  if(it.type==='anime'){
+    try{
+      var r=await fetch('https://api.jikan.moe/v4/anime?limit=1&sfw=true&q='+encodeURIComponent(it.title));
+      if(r.status===429)throw new Error('http429');
+      if(r.ok){var j=await r.json();var a=j.data&&j.data[0];var u=a&&a.images&&a.images.jpg?a.images.jpg.image_url:'';if(u)return u}
+    }catch(e){if(e&&e.message==='http429')throw e}   /* Jikan unreachable: try Wikipedia instead */
+  }
+  var w=await wikiPoster(it);
+  if(!w&&cfg.tmdbKey&&(tmdbDown||tmdbErr))throw new Error('soft');   /* TMDB was down, so do not remember "no poster" */
+  return w;
+}
+function applyPoster(k,url){
+  if(!url||!/^https:\/\//.test(url))return;
+  document.querySelectorAll('.poster').forEach(function(p){
+    if(p.dataset.pk===k&&!p.querySelector('img')){var im=document.createElement('img');im.alt='';im.loading='lazy';im.referrerPolicy='no-referrer';im.src=url;p.appendChild(im)}
+  });
+}
+function ensurePosters(list){
+  if(IN_CLAUDE||posterOff)return;
+  list.forEach(function(it){
+    var k=pkey(it);
+    if(it.poster||PC[k]!==undefined||pqSet[k])return;
+    pqSet[k]=1;pq.push(it);
+  });
+  if(!pqRun&&pq.length)runPq();
+}
+async function runPq(){
+  pqRun=true;
+  while(pq.length&&!posterOff){
+    var it=pq.shift(),k=pkey(it);
+    if(PC[k]!==undefined)continue;
+    try{var url=await findPoster(it);PC[k]=url||'';savePC();applyPoster(k,url);fails=0}
+    catch(e){
+      var m=e&&e.message;
+      if(m==='http429'&&(it._r||0)<2){it._r=(it._r||0)+1;pq.unshift(it);await sleep(1500);continue}
+      if(e instanceof TypeError&&++fails>=8){posterOff=true;posterNote='blocked'}   /* one failure is a blip; eight in a row means offline */
+    }
+    await sleep(it.type==='anime'?450:120);
+  }
+  pqRun=false;renderBanner();
+}
+
+/* ---------- dialogs ---------- */
+var dlg=$('#dlg');
+function openDlg(html){dlg.innerHTML=html;if(!dlg.open)dlg.showModal()}
+function closeDlg(){if(dlg.open)dlg.close()}
+dlg.addEventListener('click',function(e){if(e.target===dlg)closeDlg()});
+function selOpts(map,cur){return Object.keys(map).map(function(k){return '<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(map[k])+'</option>'}).join('')}
+function editor(id,presetNew){
+  var x=id?S.items.get(id):blank();if(!x)return;
+  var isNew=!id;
+  var chips=GENRES.map(function(g){return '<button type="button" data-act="gchip" data-g="'+esc(g)+'" aria-pressed="'+(x.genres.indexOf(g)>-1)+'">'+esc(g)+'</button>'}).join('');
+  openDlg('<form id="ef" autocomplete="off" data-id="'+esc(x.id)+'" data-new="'+(isNew?1:0)+'"><div class="dh"><h2>'+(isNew?'Add title':'Edit title')+'</h2><button type="button" class="btn ghost sm" data-act="close">Close</button></div><div class="db">'+
+    '<div class="g2"><label class="fld span2"><span>Title</span><input id="f-title" required value="'+esc(x.title)+'"></label>'+
+    '<label class="fld"><span>Type</span><select id="f-type">'+selOpts(TYPES,x.type)+'</select></label>'+
+    '<label class="fld"><span>Release year</span><input id="f-year" type="number" min="1880" max="2100" value="'+(x.year||'')+'"></label>'+
+    '<label class="fld span2"><span>Director or creator</span><input id="f-director" value="'+esc(x.director)+'" placeholder="Use &amp; between two names"></label>'+
+    '<div class="fld span2"><span>Genres</span><input id="f-genres" aria-label="Genres" value="'+esc(x.genres.join(', '))+'" placeholder="Sci-Fi, Thriller"><div class="gchips" style="margin-top:6px">'+chips+'</div></div></div>'+
+    '<div class="sec"><h3>Your watch</h3><div class="g2"><label class="fld"><span>Status</span><select id="f-status">'+selOpts(STATUS,x.status)+'</select></label>'+
+    '<label class="fld"><span>Your rating, 0 to 10</span><input id="f-rating" type="number" min="0" max="10" step="0.5" value="'+(x.rating||'')+'" placeholder="Not rated"></label>'+
+    '<label class="fld"><span>Date finished</span><input id="f-watched" type="date" value="'+esc(x.watchedOn)+'"></label>'+
+    '<label class="fld"><span>Watched again (times)</span><input id="f-rewatch" type="number" min="0" value="'+(x.rewatch||0)+'"></label></div>'+
+    '<div id="prog" class="g3"'+(x.type==='movie'?' hidden':'')+'><label class="fld"><span>Season</span><input id="f-season" type="number" min="0" value="'+(x.season||'')+'"></label><label class="fld"><span>Episodes watched</span><input id="f-ep" type="number" min="0" value="'+(x.epDone||'')+'"></label><label class="fld"><span>Total episodes</span><input id="f-total" type="number" min="0" value="'+(x.totalEps||'')+'"></label></div>'+
+    '<div class="g2"><label class="fld"><span id="rt-l">'+(x.type==='movie'?'Runtime (minutes)':'Minutes per episode')+'</span><input id="f-runtime" type="number" min="0" value="'+(x.runtime||'')+'" aria-labelledby="rt-l"></label>'+
+    '<label class="fld"><span>Where you watch it</span><input id="f-platform" value="'+esc(x.platform)+'" placeholder="Netflix, Prime Video, theatre"></label></div>'+
+    '<label class="chk"><input id="f-fav" type="checkbox"'+(x.fav?' checked':'')+'> Favourite</label>'+
+    '<label class="fld"><span>Notes</span><textarea id="f-notes">'+esc(x.notes)+'</textarea></label>'+
+    '<label class="fld"><span>Poster image link (https, optional)</span><input id="f-poster" value="'+esc(x.poster)+'"></label></div></div>'+
+    '<div class="df"><div>'+(isNew?'':'<button type="button" class="btn danger" data-act="del" id="delbtn">Delete</button>')+'</div><div style="display:flex;gap:8px"><button type="button" class="btn" data-act="close">Cancel</button><button type="submit" class="btn primary">Save</button></div></div></form>');
+}
+function readForm(base){
+  var g=function(i){return $('#'+i).value};var n=function(i){return Math.max(0,Number(g(i))||0)};
+  var it=Object.assign({},base);
+  it.title=g('f-title').trim();it.type=g('f-type');it.year=n('f-year');it.director=g('f-director').trim();
+  var seen={};it.genres=g('f-genres').split(',').map(function(s){return s.trim()}).filter(function(s){var k=s.toLowerCase();if(!s||seen[k])return false;seen[k]=1;return true});
+  it.status=g('f-status');it.rating=Math.min(10,n('f-rating'));it.watchedOn=g('f-watched');it.rewatch=Math.floor(n('f-rewatch'));
+  it.season=Math.floor(n('f-season'));it.epDone=Math.floor(n('f-ep'));it.totalEps=Math.floor(n('f-total'));it.runtime=Math.floor(n('f-runtime'));
+  it.platform=g('f-platform').trim();it.notes=g('f-notes');it.fav=$('#f-fav').checked;
+  var p=g('f-poster').trim();it.poster=/^https:\/\//.test(p)?p:'';
+  if(it.type==='movie'){it.season=0;it.epDone=0;it.totalEps=0}
+  if(it.status==='completed'){
+    if(!it.watchedOn)it.watchedOn=todayStr();
+    if(it.type!=='movie'&&it.totalEps&&it.epDone<it.totalEps)it.epDone=it.totalEps;
+  }
+  return it;
+}
+function settings(){
+  var samples=all().some(function(i){return i.sample});
+  openDlg('<div class="dh"><h2>Settings</h2><button type="button" class="btn ghost sm" data-act="close">Close</button></div><div class="db">'+
+    '<div class="sec" style="border:0;padding:0"><h3>Online search</h3><p class="help">Movies and series come from TMDB, which needs a free API key from themoviedb.org (Settings, then API). Paste either the short "API Key" or the long "API Read Access Token". Anime search uses Jikan and needs no key. Posters come from TMDB, with Wikipedia as a backup. All of this works when you open Watchlog as a standalone file in your browser. The key stays in this browser.</p>'+
+    '<label class="fld"><span>TMDB API key (v3)</span><input id="s-key" type="password" autocomplete="off" value="'+esc(cfg.tmdbKey||'')+'"></label><div class="row-btns" style="justify-content:flex-start"><button class="btn sm" type="button" data-act="savekey">Save key</button><button class="btn sm" type="button" data-act="testconn">Test connection</button></div><p class="testout" id="tmdb-test" aria-live="polite"></p></div>'+
+    '<div class="sec"><h3>Your data</h3><p class="help">'+(S.sync==='db'?'Your titles are stored in your own database for this page and follow you across devices.':'Your titles are stored in this browser. Export a backup now and then.')+'</p>'+
+    '<div class="row-btns" style="justify-content:flex-start">'+(sb?'<button class="btn sm" type="button" data-act="signout">Sign out</button>':'')+'<button class="btn sm" type="button" data-act="exp-json">Export JSON</button><button class="btn sm" type="button" data-act="exp-csv">Export CSV</button><button class="btn sm" type="button" data-act="imp">Import JSON</button>'+(samples?'<button class="btn sm" type="button" data-act="rmsamples">Remove sample titles</button>':'')+'</div></div></div>');
+}
+async function testConn(){
+  var out=$('#tmdb-test');
+  if(IN_CLAUDE){out.textContent='You are inside Claude, which blocks outside websites. Open the downloaded Watchlog.html in your browser, then run this test again.';return}
+  out.textContent='Testing…';
+  var key=$('#s-key').value.replace(/["'\s]/g,'');if(key!==(cfg.tmdbKey||'')){cfg.tmdbKey=key;saveCfg()}
+  var lines=[];
+  if(!cfg.tmdbKey)lines.push('TMDB key: none entered yet.');
+  else try{await tmdbJson('/configuration');lines.push('TMDB API: connected and the key works.')}
+  catch(e){
+    if(e.message==='key')lines.push('TMDB API: reachable, but the key was rejected. Copy the "API Key" or the "API Read Access Token" from themoviedb.org, Settings, API.');
+    else if(e instanceof TypeError)lines.push('TMDB API: could not connect. Your network may block themoviedb.org. Try another network, a VPN, or set your DNS to 1.1.1.1.');
+    else lines.push('TMDB API: error ('+e.message+').');
+  }
+  try{await fetch('https://image.tmdb.org/',{mode:'no-cors'});lines.push('TMDB images: reachable.')}catch(e){lines.push('TMDB images: blocked on this network.')}
+  try{var w=await fetch('https://en.wikipedia.org/w/api.php?action=query&meta=siteinfo&format=json&origin=*');lines.push('Wikipedia posters: '+(w.ok?'reachable.':'error '+w.status+'.'))}catch(e){lines.push('Wikipedia posters: blocked on this network.')}
+  try{var jk=await fetch('https://api.jikan.moe/v4/anime/1');lines.push('Jikan (anime): '+(jk.ok?'reachable.':'error '+jk.status+'.'))}catch(e){lines.push('Jikan (anime): blocked on this network.')}
+  out.innerHTML=lines.map(esc).join('<br>');
+  tmdbGenres=null;posterOff=false;tmdbDown=false;posterNote='';fails=0;pqSet={};renderResults();
+}
+function csv(){
+  var head=['title','type','year','director','genres','status','rating','finished','season','episodes_watched','total_episodes','platform','favourite','watched_again','notes'];
+  var q=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'};
+  return [head.join(',')].concat(all().map(function(i){return [i.title,i.type,i.year,i.director,i.genres.join('; '),i.status,i.rating||'',i.watchedOn,i.season||'',i.epDone||'',i.totalEps||'',i.platform,i.fav?'yes':'',i.rewatch||'',i.notes].map(q).join(',')})).join('\n');
+}
+
+/* ---------- actions ---------- */
+function setPath(path,v){var p=path.split('.');S[p[0]][p[1]]=v;if(p[0]==='f'&&p[1]==='view'){cfg.view=v;saveCfg()}}
+function go(tab,fromHash){
+  S.tab=tab;S.pick=null;
+  if(!fromHash){try{history.replaceState(null,'','#'+tab)}catch(e){}}
+  renderTabs();renderToolbar();
+  if(tab==='discover'&&!S.disc.list.length&&!S.disc.q)runSearch();else renderResults();
+}
+async function addCand(i,status){
+  var c=S.disc.list[i];if(!c)return;var cc=c;
+  if(c.src!=='catalog'){toast('Adding…');cc=await enrich(c)}
+  var it=fromCand(cc,status);persist(it);
+  if(status==='completed')editor(it.id);else toast('Added to your watchlist');
+}
+function loadSamples(){
+  var add=function(t,st,o){var c=CAT.find(function(x){return x.title===t});var it=fromCand(c,st);Object.assign(it,o||{},{sample:true});persist(it,true)};
+  add('Inception','completed',{rating:9,watchedOn:'2026-11-02'});add('Parasite','completed',{rating:9.5,watchedOn:'2026-10-14'});
+  add('Spirited Away','completed',{rating:9,watchedOn:'2026-09-21'});add('Dangal','completed',{rating:8,watchedOn:'2026-07-12'});
+  add('Death Note','completed',{rating:8.5,watchedOn:'2026-08-30'});add('Breaking Bad','watching',{season:3,epDone:31});
+  add('Money Heist','watching',{season:2,epDone:13});add('Dune','planned');add('Chernobyl','planned');add('Steins;Gate','planned');
+  add('Your Name','planned');add('Interstellar','planned');
+  refreshAll();
+}
+document.addEventListener('click',function(e){
+  var el=e.target.closest('[data-act]');if(!el)return;
+  var a=el.dataset.act,id=el.dataset.id,v=el.dataset.v;
+  if(a==='open'){if(e.target.closest('.side button')&&el.tagName==='ARTICLE')return;editor(id);return}
+  if(a==='tab')return go(v);
+  if(a==='add')return editor(null);
+  if(a==='settings')return settings();
+  if(a==='close')return closeDlg();
+  if(a==='theme'){var o=['auto','light','dark'];cfg.theme=o[(o.indexOf(cfg.theme||'auto')+1)%3];saveCfg();applyTheme();return}
+  if(a==='set'){setPath(el.dataset.path,v);renderToolbar();if(el.dataset.path==='disc.type'||el.dataset.path==='disc.mode')return runSearch();return renderResults()}
+  if(a==='src'){S.disc.src=v;S.disc.list=[];S.disc.msg='';renderToolbar();return runSearch()}
+  if(a==='more')return runSearch(true);
+  if(a==='cadd')return addCand(+el.dataset.i,v);
+  if(a==='start'){var it=S.items.get(id);if(it){var n=Object.assign({},it,{status:'watching',season:it.type==='movie'?0:(it.season||1)});persist(n);toast('Started '+it.title)}return}
+  if(a==='done'){editor(id);var s=$('#f-status');if(s){s.value='completed';s.dispatchEvent(new Event('change'))}return}
+  if(a==='pick'){if(S.tab!=='watchlist')go('watchlist');var L=wlItems();if(!L.length){toast('Your watchlist is empty');return}var cands=L.length>1?L.filter(function(i){return i.id!==S.pick}):L;S.pick=cands[Math.floor(Math.random()*cands.length)].id;return renderResults()}
+  if(a==='gchip'){var inp=$('#f-genres');var cur=inp.value.split(',').map(function(s){return s.trim()}).filter(Boolean);var g=el.dataset.g;var k=cur.findIndex(function(s){return s.toLowerCase()===g.toLowerCase()});if(k>-1)cur.splice(k,1);else cur.push(g);inp.value=cur.join(', ');el.setAttribute('aria-pressed',String(k===-1));return}
+  if(a==='del'){if(el.dataset.sure){var f=$('#ef');unpersist(f.dataset.id);closeDlg();toast('Deleted')}else{el.dataset.sure='1';el.textContent='Click again to delete'}return}
+  if(a==='sample'){loadSamples();return}
+  if(a==='rmsamples'){all().filter(function(i){return i.sample}).forEach(function(i){S.items.delete(i.id);if(S.col){var col=S.col;col.doc(i.id).delete().catch(dbFail)}});if(!S.col)lsSave();closeDlg();refreshAll();toast('Sample titles removed');return}
+  if(a==='migrate'){S.localCopy.forEach(function(i){if(!S.items.has(i.id))persist(i,true)});S.localCopy=[];try{localStorage.removeItem('watchlog.items.v1')}catch(x){}refreshAll();toast('Copied to your database');return}
+  if(a==='hidepn'){cfg.hidePosterNote=true;saveCfg();renderBanner();return}
+  if(a==='savekey'){cfg.tmdbKey=$('#s-key').value.replace(/["'\s]/g,'');saveCfg();tmdbGenres=null;posterOff=false;tmdbDown=false;posterNote='';fails=0;pqSet={};toast('Key saved in this browser');renderResults();return}
+  if(a==='testconn')return testConn();
+  if(a==='exp-json'){saveFile('watchlog-backup.json',JSON.stringify(all(),null,2));return}
+  if(a==='signout'){sb.auth.signOut().then(function(){location.reload()});return}
+  if(a==='exp-csv'){saveFile('watchlog.csv',csv());return}
+  if(a==='imp'){$('#import-file').click();return}
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('card')&&e.target.dataset.act==='open')editor(e.target.dataset.id);
+});
+document.addEventListener('input',function(e){
+  var b=e.target.dataset&&e.target.dataset.bind;if(!b)return;
+  if(e.target.type!=='search'&&e.target.tagName!=='SELECT')return;
+  setPath(b,e.target.value);
+  if(b==='disc.q'){clearTimeout(searchTimer);if(S.disc.src==='catalog')runSearch();else searchTimer=setTimeout(runSearch,450);return}
+  if(b==='disc.genre')return runSearch();
+  renderResults();
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='f-type'){var m=e.target.value==='movie';$('#prog').hidden=m;$('#rt-l').textContent=m?'Runtime (minutes)':'Minutes per episode'}
+  if(e.target.id==='f-status'&&e.target.value==='completed'&&!$('#f-watched').value)$('#f-watched').value=todayStr();
+  if(e.target.id==='import-file'){
+    var file=e.target.files[0];if(!file)return;var rd=new FileReader();
+    rd.onload=function(){try{
+      var a=JSON.parse(rd.result);if(!Array.isArray(a))throw new Error('x');var n=0;
+      a.forEach(function(x){if(x&&typeof x.title==='string'){var it=Object.assign(blank(),x);if(!Array.isArray(it.genres))it.genres=[];persist(it,true);n++}});
+      refreshAll();closeDlg();toast('Imported '+n+' titles');
+    }catch(err){toast('That file is not a Watchlog backup')}e.target.value=''};
+    rd.readAsText(file);
+  }
+});
+document.addEventListener('submit',function(e){
+  if(e.target.id!=='ef')return;e.preventDefault();
+  var f=e.target;var base=f.dataset.new==='1'?blank():S.items.get(f.dataset.id);if(!base)return closeDlg();
+  var it=readForm(base);if(!it.title){$('#f-title').focus();return}
+  persist(it);closeDlg();toast('Saved');
+});
+window.addEventListener('hashchange',function(){var h=location.hash.slice(1);if(['library','watchlist','discover','stats'].indexOf(h)>-1&&h!==S.tab)go(h,true)});
+
+function applyTheme(){
+  var t=cfg.theme||'auto',r=document.documentElement;
+  if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
+  $('#themeBtn').textContent='Theme: '+({auto:'Auto',light:'Light',dark:'Dark'}[t]);
+}
+
+/* ---------- start ---------- */
+lsLoad();applyTheme();
+var h0=(location.hash||'').slice(1);if(['library','watchlist','discover','stats'].indexOf(h0)>-1)S.tab=h0;
+renderTabs();renderToolbar();setSync();
+if(S.tab==='discover')runSearch();else renderResults();
+renderBanner();
+connectDb();initSb();
+})();
+</script>
+</body></html>
