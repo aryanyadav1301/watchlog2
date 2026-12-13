@@ -239,7 +239,7 @@ footer{color:var(--muted);font-size:12px;padding-block:0 28px;border-top:1px sol
 <div id="toast" role="status" hidden></div>
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.min.js"></script>
 <script>
 (function(){
 'use strict';
@@ -255,8 +255,8 @@ var TYPES={movie:'Movie',series:'Series',anime:'Anime'};
 var STATUS={planned:'Plan to watch',watching:'Watching',completed:'Completed',onhold:'On hold',dropped:'Dropped'};
 /* ===== SETTINGS YOU EDIT ===== */
 var DEFAULT_TMDB='eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIzYTcwYmM0NGJiZGQ4MGNiNDQzZjViNGM0MGZhZDY1ZiIsIm5iZiI6MTc5NzEzODM1OC45MDcsInN1YiI6IjZiMWUyN2I2Njc1YmUwYmE1NjUzN2E0NSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.HtImczbJ5azU9xLUAD5zNAsGMBvKbnyYO8uk2S7KaNY';   /* shared TMDB read token: works on every device */
-var SB_URL='';        /* Supabase: Project URL, e.g. https://xxxx.supabase.co */
-var SB_KEY='';        /* Supabase: anon public key */
+var SB_URL='https://dvuplfqzlybxfexenbco.supabase.co';        /* Supabase: Project URL, e.g. https://xxxx.supabase.co */
+var SB_KEY='sb_publishable_zl3r25tUjhhENZrGDJUnZg_vsV4y06l';        /* Supabase: anon public key */
 /* ============================= */
 var sb=null;
 var cfg=lsGet('watchlog.cfg',{});
