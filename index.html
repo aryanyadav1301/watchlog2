@@ -217,6 +217,7 @@ dialog::backdrop{background:rgba(5,4,15,.65);backdrop-filter:blur(3px)}
 footer{color:var(--muted);font-size:12px;padding-block:0 28px;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:no-preference){.poster{transition:transform .15s,box-shadow .15s}}
 #who{font-size:12px;color:var(--muted);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:700px){#who{display:none}}
+body.ro [data-act="add"],body.ro [data-act="settings"],body.ro #signoutBtn,body.ro .side{display:none!important}
 </style>
 
 <header class="top"><div class="wrap bar">
@@ -262,6 +263,7 @@ var SB_URL='https://dvuplfqzlybxfexenbco.supabase.co';        /* Supabase: Proje
 var SB_KEY='sb_publishable_zl3r25tUjhhENZrGDJUnZg_vsV4y06l';        /* Supabase: anon public key */
 /* ============================= */
 var sb=null;
+var VU=(new URLSearchParams(location.search).get('u')||'').trim().toLowerCase();
 var cfg=lsGet('watchlog.cfg',{});
 if(!cfg.tmdbKey)cfg.tmdbKey=DEFAULT_TMDB;
 function saveCfg(){lsSet('watchlog.cfg',cfg)}
@@ -363,7 +365,7 @@ function unpersist(id){
   refreshAll();
 }
 function setSync(){
-  var m={local:'Saved in this browser',db:'Saved to your database',connecting:'Connecting…',slow:'Database not reachable yet'};
+  var m={local:'Saved in this browser',db:'Saved to your database',connecting:'Connecting…',slow:'Database not reachable yet',view:'Viewing a shared list'};
   $('#sync').textContent=m[S.sync]||'';
 }
 async function connectDb(){
@@ -397,9 +399,16 @@ function showLogin(msg){
     o.innerHTML='<form id="sbForm" style="width:100%;max-width:360px;display:grid;gap:12px"><h2 style="margin:0">Watchlog</h2><p class="help" id="sbMsg"></p>'+
       '<label class="fld"><span>Email</span><input id="sb-email" type="email" required autocomplete="email"></label>'+
       '<label class="fld"><span>Password (6+ characters)</span><input id="sb-pass" type="password" required minlength="6" autocomplete="current-password"></label>'+
-      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Sign in</button><button class="btn" type="button" id="sbUp">Create account</button><button class="btn ghost" type="button" id="sbForgot">Forgot password?</button></div></form>';
+      '<div class="row-btns" style="justify-content:flex-start"><button class="btn" type="submit">Sign in</button><button class="btn" type="button" id="sbUp">Create account</button><button class="btn ghost" type="button" id="sbForgot">Forgot password?</button><button class="btn ghost" type="button" id="sbResend">Resend confirmation</button></div></form>';
     document.body.appendChild(o);
     $('#sbForm').addEventListener('submit',function(e){e.preventDefault();sbAuth(false)});
+    $('#sbResend').addEventListener('click',async function(){
+      var em=$('#sb-email').value.trim();
+      if(!em){$('#sbMsg').textContent='Type your email above first.';return}
+      try{var r=await sb.auth.resend({type:'signup',email:em,options:{emailRedirectTo:location.origin+location.pathname}});if(r.error)throw r.error;
+        $('#sbMsg').textContent='Confirmation email sent again. Use only the newest link, and only once.'}
+      catch(e){$('#sbMsg').textContent=(e&&e.message)||'Could not send the email.'}
+    });
     $('#sbForgot').addEventListener('click',async function(){
       var em=$('#sb-email').value.trim();
       if(!em){$('#sbMsg').textContent='Type your email above first, then press Forgot password.';return}
@@ -414,7 +423,7 @@ function showLogin(msg){
 async function sbAuth(signup){
   var em=$('#sb-email').value.trim(),pw=$('#sb-pass').value;$('#sbMsg').textContent='Please wait…';
   try{
-    var r=signup?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+    var r=signup?await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email:em,password:pw});
     if(r.error)throw r.error;
     if(r.data&&r.data.session)await openSb(r.data.session.user);
     else $('#sbMsg').textContent='Account created. Check your email to confirm it, then sign in.';
@@ -427,9 +436,58 @@ async function openSb(user){
     var r=await sb.from('items').select('data').eq('user_id',user.id).limit(5000);
     if(r.error)throw r.error;
     S.items=new Map(r.data.map(function(x){return [x.data.id,x.data]}));
+    try{var pr=await sb.from('profiles').select('username,is_public,show_notes').eq('user_id',user.id).maybeSingle();S.prof=pr.data||null}catch(x){S.prof=null}
     S.col=sbCol(user.id);S.uid=user.id;S.email=user.email||'';S.localCopy=Array.isArray(local)?local.filter(function(x){return x&&x.id&&x.title}):[];
     S.sync='db';setSync();var o=$('#sbLogin');if(o)o.hidden=true;var wh=$('#who');if(wh)wh.textContent=S.email;var so=$('#signoutBtn');if(so){so.hidden=false;so.title=user.email||''}refreshAll();
   }catch(e){showLogin('Could not load your list: '+((e&&e.message)||'error'))}
+}
+function shareSec(){
+  var p=S.prof||{};
+  var link=p.username&&p.is_public?location.origin+location.pathname+'?u='+p.username:'';
+  return '<div class="sec"><h3>Share with friends</h3><p class="help">Friends with your link can see your list without logging in. They cannot change anything, and your email is never shown.</p>'+
+    '<label class="fld"><span>Username (3-20 characters: a-z, 0-9, _)</span><input id="sh-user" type="text" maxlength="20" autocomplete="off" value="'+esc(p.username||'')+'"></label>'+
+    '<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="sh-pub" type="checkbox"'+(p.is_public?' checked':'')+'> Make my list public</label>'+
+    '<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input id="sh-notes" type="checkbox"'+(p.show_notes?' checked':'')+'> Also show my notes</label>'+
+    '<div class="row-btns" style="justify-content:flex-start"><button class="btn sm" type="button" data-act="saveshare">Save sharing</button>'+(link?'<button class="btn sm" type="button" data-act="copylink" data-link="'+esc(link)+'">Copy link</button>':'')+'</div>'+
+    (link?'<p class="help" style="word-break:break-all">'+esc(link)+'</p>':'')+'</div>';
+}
+function viewItem(id){
+  var it=S.items.get(id);if(!it)return;
+  var meta=[TYPES[it.type],it.year||'',it.director].filter(Boolean).join(' · ');
+  openDlg('<div class="dh"><h2>'+esc(it.title)+'</h2><button type="button" class="btn ghost sm" data-act="close">Close</button></div><div class="db">'+
+    '<p class="sub">'+esc(meta)+'</p>'+chips(it.genres||[],5)+
+    '<p><span class="pill s-'+esc(it.status)+'">'+esc(STATUS[it.status]||'')+'</span> '+(it.rating?'★ '+fmtR(it.rating):'')+'</p>'+
+    (it.notes?'<p>'+esc(it.notes)+'</p>':'')+
+    '<div class="row-btns" style="justify-content:flex-start"><button class="btn primary sm" type="button" data-act="addmine" data-id="'+esc(it.id)+'">Add to my watchlist</button></div></div>');
+}
+async function addMine(id){
+  var it=S.items.get(id);if(!it)return;
+  if(!S.myuid){toast('Log in first: open My Watchlog at the top, sign in, then come back to this link');return}
+  try{
+    var ex=await sb.from('items').select('id').eq('user_id',S.myuid).filter('data->>title','eq',it.title).limit(1);
+    if(ex.data&&ex.data.length){toast('Already in your list');return}
+    var n=blank();
+    ['type','title','year','director','poster','runtime','totalEps','src','srcId'].forEach(function(k){if(it[k]!==undefined)n[k]=it[k]});
+    n.genres=(it.genres||[]).slice();n.status='planned';
+    var r=await sb.from('items').upsert({user_id:S.myuid,id:n.id,data:n},{onConflict:'user_id,id'});
+    if(r.error)throw r.error;
+    closeDlg();toast('Added to your watchlist');
+  }catch(e){toast('Could not add: '+((e&&e.message)||'error'))}
+}
+async function openViewer(name,user){
+  S.ro=true;document.body.classList.add('ro');
+  var r=await sb.rpc('get_public_list',{uname:name});
+  if(r.error||!r.data){
+    var o=document.createElement('div');
+    o.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);padding:16px';
+    o.innerHTML='<div style="max-width:360px"><h2 style="margin:0 0 8px">Watchlog</h2><p class="help">This list is private or does not exist.</p><p><a href="'+esc(location.pathname)+'">Open Watchlog</a></p></div>';
+    document.body.appendChild(o);return;
+  }
+  S.vname=r.data.username;S.myuid=user?user.id:null;
+  S.items=new Map((r.data.items||[]).filter(function(x){return x&&x.id&&x.title}).map(function(x){return [x.id,x]}));
+  S.col=null;S.tab='library';S.sync='view';setSync();
+  document.querySelector('header.top').insertAdjacentHTML('afterend','<div class="wrap" style="padding:10px 0;color:var(--muted)"><b style="color:var(--ink)">'+esc(S.vname)+'</b> · shared list, view only · <a href="'+esc(location.pathname)+'">Open my Watchlog</a></div>');
+  refreshAll();
 }
 function showNewPw(){
   var o=$('#sbNew');
@@ -452,7 +510,9 @@ async function initSb(){
   sb=window.supabase.createClient(SB_URL,SB_KEY);
   sb.auth.onAuthStateChange(function(ev){if(ev==='PASSWORD_RECOVERY')showNewPw()});
   var r=await sb.auth.getSession();
-  if(r.data&&r.data.session)openSb(r.data.session.user);else showLogin();
+  var user=r.data&&r.data.session?r.data.session.user:null;
+  if(VU){await openViewer(VU,user);return}
+  if(user)openSb(user);else showLogin();
 }
 
 /* ---------- helpers ---------- */
@@ -608,6 +668,7 @@ function counts(){var its=all();return {wl:its.filter(function(i){return i.statu
 function renderTabs(){
   var c=counts();
   var t=[['library','Library',''],['watchlist','Watchlist',c.wl?String(c.wl):''],['discover','Discover',''],['stats','Stats','']];
+  if(S.ro)t=t.filter(function(x){return x[0]!=='discover'});
   $('#tabs').innerHTML=t.map(function(x){return '<button class="tab" type="button" data-act="tab" data-v="'+x[0]+'"'+(S.tab===x[0]?' aria-current="page"':'')+'>'+x[1]+(x[2]?'<small>'+x[2]+'</small>':'')+'</button>'}).join('');
 }
 function opts(list,sel,allLabel){
@@ -932,8 +993,8 @@ function settings(){
   openDlg('<div class="dh"><h2>Settings</h2><button type="button" class="btn ghost sm" data-act="close">Close</button></div><div class="db">'+
     '<div class="sec" style="border:0;padding:0"><h3>Online search</h3><p class="help">Movies and series come from TMDB, which needs a free API key from themoviedb.org (Settings, then API). Paste either the short "API Key" or the long "API Read Access Token". Anime search uses Jikan and needs no key. Posters come from TMDB, with Wikipedia as a backup. All of this works when you open Watchlog as a standalone file in your browser. The key stays in this browser.</p>'+
     '<label class="fld"><span>TMDB API key (v3)</span><input id="s-key" type="password" autocomplete="off" value="'+esc(cfg.tmdbKey||'')+'"></label><div class="row-btns" style="justify-content:flex-start"><button class="btn sm" type="button" data-act="savekey">Save key</button><button class="btn sm" type="button" data-act="testconn">Test connection</button></div><p class="testout" id="tmdb-test" aria-live="polite"></p></div>'+
-    '<div class="sec"><h3>Your data</h3><p class="help">'+(S.sync==='db'?'Signed in as '+esc(S.email||'')+'. Your titles are stored in your own database and follow you across devices.':'Your titles are stored in this browser. Export a backup now and then.')+'</p>'+
-    '<div class="row-btns" style="justify-content:flex-start">'+(sb?'<button class="btn sm" type="button" data-act="signout">Sign out</button>':'')+'<button class="btn sm" type="button" data-act="delall" style="color:#C0392B">Delete all titles</button>'+(sb?'<button class="btn sm" type="button" data-act="delacct" style="color:#C0392B">Delete account</button>':'')+'<button class="btn sm" type="button" data-act="exp-json">Export JSON</button><button class="btn sm" type="button" data-act="exp-csv">Export CSV</button><button class="btn sm" type="button" data-act="imp">Import JSON</button>'+(samples?'<button class="btn sm" type="button" data-act="rmsamples">Remove sample titles</button>':'')+'</div></div></div>');
+    (sb?shareSec():'')+'<div class="sec"><h3>Your data</h3><p class="help">'+(S.sync==='db'?'Signed in as '+esc(S.email||'')+'. Your titles are stored in your own database and follow you across devices.':'Your titles are stored in this browser. Export a backup now and then.')+'</p>'+
+    '<div class="row-btns" style="justify-content:flex-start">'+(sb?'<button class="btn sm" type="button" data-act="signout">Sign out</button>':'')+(sb?'<button class="btn sm" type="button" data-act="chpw">Change password</button>':'')+'<button class="btn sm" type="button" data-act="delall" style="color:#C0392B">Delete all titles</button>'+(sb?'<button class="btn sm" type="button" data-act="delacct" style="color:#C0392B">Delete account</button>':'')+'<button class="btn sm" type="button" data-act="exp-json">Export JSON</button><button class="btn sm" type="button" data-act="exp-csv">Export CSV</button><button class="btn sm" type="button" data-act="imp">Import JSON</button>'+(samples?'<button class="btn sm" type="button" data-act="rmsamples">Remove sample titles</button>':'')+'</div></div></div>');
 }
 async function testConn(){
   var out=$('#tmdb-test');
@@ -986,6 +1047,11 @@ function loadSamples(){
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var a=el.dataset.act,id=el.dataset.id,v=el.dataset.v;
+  if(S.ro){
+    if(a==='open'){if(e.target.closest('.side button')&&el.tagName==='ARTICLE')return;viewItem(id);return}
+    if(a==='addmine'){addMine(id);return}
+    if(['tab','set','theme','close'].indexOf(a)<0)return;
+  }
   if(a==='open'){if(e.target.closest('.side button')&&el.tagName==='ARTICLE')return;editor(id);return}
   if(a==='tab')return go(v);
   if(a==='add')return editor(null);
@@ -1008,6 +1074,23 @@ document.addEventListener('click',function(e){
   if(a==='savekey'){cfg.tmdbKey=$('#s-key').value.replace(/["'\s]/g,'');saveCfg();tmdbGenres=null;posterOff=false;tmdbDown=false;posterNote='';fails=0;pqSet={};toast('Key saved in this browser');renderResults();return}
   if(a==='testconn')return testConn();
   if(a==='exp-json'){saveFile('watchlog-backup.json',JSON.stringify(all(),null,2));return}
+  if(a==='saveshare'){
+    var un=($('#sh-user').value||'').trim().toLowerCase();
+    if(!/^[a-z0-9_]{3,20}$/.test(un)){toast('Username: 3-20 letters, numbers or _');return}
+    var row={user_id:S.uid,username:un,is_public:$('#sh-pub').checked,show_notes:$('#sh-notes').checked};
+    sb.from('profiles').upsert(row,{onConflict:'user_id'}).then(function(r){
+      if(r.error){toast(r.error.code==='23505'?'That username is taken':'Could not save: '+r.error.message);return}
+      S.prof={username:un,is_public:row.is_public,show_notes:row.show_notes};settings();toast('Sharing saved')});
+    return}
+  if(a==='copylink'){
+    var lk=el.dataset.link;
+    try{navigator.clipboard.writeText(lk).then(function(){toast('Link copied')},function(){prompt('Copy this link:',lk)})}catch(x){prompt('Copy this link:',lk)}
+    return}
+  if(a==='chpw'){
+    var np=prompt('New password (6+ characters)');if(!np)return;
+    if(np.length<6){toast('Password is too short');return}
+    sb.auth.updateUser({password:np}).then(function(r){toast(r.error?r.error.message:'Password updated')});
+    return}
   if(a==='delall'){
     if(!confirm('Delete ALL your titles? This cannot be undone.'))return;
     if(sb&&S.uid){sb.from('items').delete().eq('user_id',S.uid).then(function(r){
@@ -1028,7 +1111,7 @@ document.addEventListener('click',function(e){
   if(a==='imp'){$('#import-file').click();return}
 });
 document.addEventListener('keydown',function(e){
-  if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('card')&&e.target.dataset.act==='open')editor(e.target.dataset.id);
+  if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('card')&&e.target.dataset.act==='open')(S.ro?viewItem:editor)(e.target.dataset.id);
 });
 document.addEventListener('input',function(e){
   var b=e.target.dataset&&e.target.dataset.bind;if(!b)return;
@@ -1066,7 +1149,7 @@ function applyTheme(){
 }
 
 /* ---------- start ---------- */
-lsLoad();applyTheme();
+lsLoad();if(VU){S.items=new Map();S.ro=true;document.body.classList.add('ro')}applyTheme();
 var h0=(location.hash||'').slice(1);if(['library','watchlist','discover','stats'].indexOf(h0)>-1)S.tab=h0;
 renderTabs();renderToolbar();setSync();
 if(S.tab==='discover')runSearch();else renderResults();
