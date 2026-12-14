@@ -237,6 +237,18 @@ body.ro [data-act="add"],body.ro [data-act="settings"],body.ro #signoutBtn,body.
   <div id="hero"></div>
   <div id="toolbar"></div>
   <div id="results"></div>
+  <!-- Movie Player -->
+  <section style="margin-top:30px;">
+    <h2 style="margin-bottom:15px;">Watch Movie</h2>
+
+    <iframe
+      src="https://api.codespecters.com/embed/movie/597?apikey=nx_54197f7d260c5a38823360af654d43fd"
+      width="100%"
+      height="600"
+      frameborder="0"
+      allowfullscreen>
+    </iframe>
+  </section>
 </main>
 <footer class="wrap" id="foot">Movie and series data from TMDB, anime data from Jikan (MyAnimeList). This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 <dialog id="dlg"></dialog>
@@ -441,6 +453,32 @@ async function openSb(user){
     S.sync='db';setSync();var o=$('#sbLogin');if(o)o.hidden=true;var wh=$('#who');if(wh)wh.textContent=S.email;var so=$('#signoutBtn');if(so){so.hidden=false;so.title=user.email||''}refreshAll();
   }catch(e){showLogin('Could not load your list: '+((e&&e.message)||'error'))}
 }
+function wtwBox(it){
+  setTimeout(function(){loadWtw(it)},0);
+  return '<div class="sec"><h3>Where to watch</h3><div id="wtw" class="help">Checking…</div></div>';
+}
+async function loadWtw(it){
+  var box=$('#wtw');if(!box)return;
+  try{
+    if(!cfg.tmdbKey)throw new Error('key');
+    var mt,id;
+    if(it.src==='tmdb'&&/^(movie|tv)-[0-9]+$/.test(String(it.srcId))){var pp=String(it.srcId).split('-');mt=pp[0];id=pp[1]}
+    else{
+      mt=it.type==='movie'?'movie':'tv';
+      var sr=await tmdbJson('/search/'+mt+'?query='+encodeURIComponent(it.title)+(it.year?(mt==='movie'?'&year=':'&first_air_date_year=')+it.year:''));
+      var hit=sr.results&&sr.results[0];
+      if(!hit){box.textContent='No streaming info found for this title.';return}
+      id=hit.id;
+    }
+    var r=await tmdbJson('/'+mt+'/'+id+'/watch/providers');
+    var c=r.results&&r.results.IN;
+    var groups=[['flatrate','Stream'],['free','Free'],['ads','Free with ads'],['rent','Rent'],['buy','Buy']];
+    var h=c?groups.map(function(g){var L=c[g[0]];return L&&L.length?'<p style="margin:4px 0"><b>'+g[1]+':</b> '+L.map(function(x){return esc(x.provider_name)}).join(', ')+'</p>':''}).join(''):'';
+    if(!h){box.textContent='Not listed on any service in India right now.';return}
+    box.innerHTML=h+(c.link?'<p style="margin:8px 0 0"><a href="'+esc(c.link)+'" target="_blank" rel="noopener">Open where to watch</a></p>':'')+
+      '<p class="help" style="margin-top:6px">Availability for India, data from JustWatch via TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';
+  }catch(e){box.textContent='Could not load where to watch right now.'}
+}
 function shareSec(){
   var p=S.prof||{};
   var link=p.username&&p.is_public?location.origin+location.pathname+'?u='+p.username:'';
@@ -458,7 +496,7 @@ function viewItem(id){
     '<p class="sub">'+esc(meta)+'</p>'+chips(it.genres||[],5)+
     '<p><span class="pill s-'+esc(it.status)+'">'+esc(STATUS[it.status]||'')+'</span> '+(it.rating?'★ '+fmtR(it.rating):'')+'</p>'+
     (it.notes?'<p>'+esc(it.notes)+'</p>':'')+
-    '<div class="row-btns" style="justify-content:flex-start"><button class="btn primary sm" type="button" data-act="addmine" data-id="'+esc(it.id)+'">Add to my watchlist</button></div></div>');
+    wtwBox(it)+'<div class="row-btns" style="justify-content:flex-start"><button class="btn primary sm" type="button" data-act="addmine" data-id="'+esc(it.id)+'">Add to my watchlist</button></div></div>');
 }
 async function addMine(id){
   var it=S.items.get(id);if(!it)return;
@@ -968,7 +1006,7 @@ function editor(id,presetNew){
     '<div class="g2"><label class="fld"><span id="rt-l">'+(x.type==='movie'?'Runtime (minutes)':'Minutes per episode')+'</span><input id="f-runtime" type="number" min="0" value="'+(x.runtime||'')+'" aria-labelledby="rt-l"></label>'+
     '<label class="fld"><span>Where you watch it</span><input id="f-platform" value="'+esc(x.platform)+'" placeholder="Netflix, Prime Video, theatre"></label></div>'+
     '<label class="chk"><input id="f-fav" type="checkbox"'+(x.fav?' checked':'')+'> Favourite</label>'+
-    '<label class="fld"><span>Notes</span><textarea id="f-notes">'+esc(x.notes)+'</textarea></label>'+
+    (isNew?'':wtwBox(x))+'<label class="fld"><span>Notes</span><textarea id="f-notes">'+esc(x.notes)+'</textarea></label>'+
     '<label class="fld"><span>Poster image link (https, optional)</span><input id="f-poster" value="'+esc(x.poster)+'"></label></div></div>'+
     '<div class="df"><div>'+(isNew?'':'<button type="button" class="btn danger" data-act="del" id="delbtn">Delete</button>')+'</div><div style="display:flex;gap:8px"><button type="button" class="btn" data-act="close">Cancel</button><button type="submit" class="btn primary">Save</button></div></div></form>');
 }
